@@ -5,7 +5,7 @@ import { fmtCurrency, fmtTime } from "./ui/theme";
 import { World } from "./three/World";
 import { CarPreview } from "./three/CarPreview";
 import { Hud } from "./ui/hud";
-import { RaceController, type RaceResultRow } from "./race/RaceController";
+import { RaceController, type RaceResultRow, type ScoreInfo } from "./race/RaceController";
 import { Audio } from "./audio/Audio";
 import { randomRacerName, randomWallet, makeRng } from "./web3/wallet";
 
@@ -49,6 +49,9 @@ export class App {
     this.hud = new Hud(this.ui);
     this.preview = new CarPreview();
 
+    this.audio.setEnabled(State.soundOn);
+    this.audio.setVolume(State.volume);
+
     const resize = () => this.world.resize(window.innerWidth, window.innerHeight);
     window.addEventListener("resize", resize);
     resize();
@@ -76,7 +79,10 @@ export class App {
     const b = document.createElement("button");
     b.className = `btn ${cls}`;
     b.textContent = label;
-    b.onclick = onClick;
+    b.onclick = () => {
+      this.audio.uiClick();
+      onClick();
+    };
     return b;
   }
 
@@ -112,6 +118,9 @@ export class App {
 
     s.appendChild(this.el("div", "brandrow", `${BNB_DIAMOND}<div class="title">${BRAND.title}</div>`));
     s.appendChild(this.el("div", "subtitle", `${BRAND.tagline} &nbsp;•&nbsp; SEASON 1`));
+    if (State.bestScore > 0) {
+      s.appendChild(this.el("div", "hiscore", `HIGH SCORE &nbsp; ${fmtCurrency(State.bestScore)}`));
+    }
 
     // wallet hud
     const whud = this.el("div", "wallet-hud panel");
@@ -161,6 +170,7 @@ export class App {
     actions.appendChild(this.button("PLAY", "green big", () => this.startRace()));
     actions.appendChild(this.button("GARAGE", "", () => this.showGarage()));
     actions.appendChild(this.button("LEADERBOARD", "gold", () => this.showLeaderboard()));
+    actions.appendChild(this.button("SETTINGS", "dim", () => this.showSettings()));
     s.appendChild(actions);
 
     s.appendChild(this.el("div", "footer-note",
@@ -340,15 +350,88 @@ export class App {
     this.setScreen(s);
   }
 
+  // ---- SETTINGS ---------------------------------------------------------
+
+  showSettings() {
+    const s = this.el("div", "screen");
+    s.appendChild(this.el("div", "rtitle", "SETTINGS"));
+    s.appendChild(this.el("div", "rsub", "SOUND · CONTROLS · SAVE"));
+
+    const panel = this.el("div", "panel settings-panel");
+
+    // sound toggle
+    const soundRow = this.el("div", "set-row");
+    soundRow.appendChild(this.el("div", "set-label", "SOUND"));
+    const soundBtn = this.button(State.soundOn ? "ON" : "OFF", State.soundOn ? "green sm" : "dim sm", () => {
+      const on = !State.soundOn;
+      State.setSound(on);
+      this.audio.setEnabled(on);
+      soundBtn.textContent = on ? "ON" : "OFF";
+      soundBtn.className = `btn sm ${on ? "green" : "dim"}`;
+      if (on) this.audio.blip(660, 0.1);
+    });
+    soundRow.appendChild(soundBtn);
+    panel.appendChild(soundRow);
+
+    // volume slider
+    const volRow = this.el("div", "set-row");
+    volRow.appendChild(this.el("div", "set-label", "VOLUME"));
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "100";
+    slider.value = String(Math.round(State.volume * 100));
+    slider.className = "slider";
+    slider.oninput = () => {
+      const v = Number(slider.value) / 100;
+      State.setVolume(v);
+      this.audio.setVolume(v);
+    };
+    slider.onchange = () => this.audio.blip(880, 0.08);
+    volRow.appendChild(slider);
+    panel.appendChild(volRow);
+
+    // controls reference
+    const ctrl = this.el("div", "set-controls");
+    ctrl.innerHTML = `<div class="set-label">CONTROLS</div>
+      <div class="ctrl-grid">
+        <span>Drive</span><b>WASD / Arrows</b>
+        <span>Boost</span><b>SPACE</b>
+        <span>Use item</span><b>E</b>
+        <span>Ultimate</span><b>Q</b>
+        <span>Pause</span><b>ESC</b>
+      </div>`;
+    panel.appendChild(ctrl);
+
+    // reset progress
+    const resetRow = this.el("div", "set-row");
+    resetRow.appendChild(this.el("div", "set-label", "PROGRESS"));
+    resetRow.appendChild(this.button("RESET SAVE", "dim sm", () => {
+      if (confirm("Reset all progress (cars, upgrades, $BNB, high score)?")) {
+        State.reset();
+        this.showMenu();
+      }
+    }));
+    panel.appendChild(resetRow);
+
+    s.appendChild(panel);
+
+    const acts = this.el("div", "row-actions");
+    acts.appendChild(this.button("BACK", "dim", () => this.showMenu()));
+    s.appendChild(acts);
+    this.setScreen(s);
+  }
+
   // ---- RESULTS ----------------------------------------------------------
 
-  showResults(rows: RaceResultRow[], coinBonus = 0) {
+  showResults(rows: RaceResultRow[], coinBonus = 0, scoreInfo?: ScoreInfo) {
     this.hud.hide();
     const player = rows.find((r) => r.isPlayer);
     const placeIdx = player ? player.place - 1 : rows.length - 1;
     const beatRecord = player?.bestLapMs != null && (State.bestLapMs == null || player.bestLapMs < State.bestLapMs);
+    const scoreBonus = scoreInfo ? Math.round(scoreInfo.score / 20) : 0;
     const placementReward = REWARDS.placement[placeIdx] ?? REWARDS.placement[REWARDS.placement.length - 1];
-    const earned = placementReward + REWARDS.finishBonus + coinBonus + (beatRecord ? REWARDS.lapRecordBonus : 0);
+    const earned = placementReward + REWARDS.finishBonus + coinBonus + scoreBonus + (beatRecord ? REWARDS.lapRecordBonus : 0);
     State.addCurrency(earned);
     State.recordRace(placeIdx, player?.bestLapMs ?? null);
 
@@ -375,9 +458,19 @@ export class App {
     table.appendChild(tb);
     s.appendChild(table);
 
+    // score block
+    if (scoreInfo) {
+      const sc = this.el("div", "score-block");
+      sc.innerHTML = `<div class="score-big">${fmtCurrency(scoreInfo.score)}<span> PTS</span></div>
+        <div class="score-best">${scoreInfo.isRecord ? "★ NEW HIGH SCORE!" : "BEST " + fmtCurrency(scoreInfo.best)}</div>`;
+      if (scoreInfo.isRecord) (sc.querySelector(".score-best") as HTMLElement).style.color = "var(--gold)";
+      s.appendChild(sc);
+    }
+
     s.appendChild(this.el("div", "earn", `+ ${fmtCurrency(earned)} $BNB`));
     let sub = `Placement ${fmtCurrency(placementReward)}  •  Finish ${REWARDS.finishBonus}`;
     if (coinBonus > 0) sub += `  •  Coins +${fmtCurrency(coinBonus)}`;
+    if (scoreBonus > 0) sub += `  •  Score +${fmtCurrency(scoreBonus)}`;
     if (beatRecord) sub += `  •  New lap record +${REWARDS.lapRecordBonus}`;
     s.appendChild(this.el("div", "earn-sub", sub));
     s.appendChild(this.el("div", "balance-line", `Balance: ${fmtCurrency(State.currency)} $BNB`));
@@ -402,8 +495,9 @@ export class App {
       this.world,
       this.hud,
       this.audio,
-      (rows, coins) => this.showResults(rows, coins),
+      (rows, coins, scoreInfo) => this.showResults(rows, coins, scoreInfo),
       () => this.showMenu(),
+      () => this.startRace(),
     );
     this.race.start(this.trackIndex);
   }

@@ -87,6 +87,16 @@ export class World {
     this.composer.render();
   }
 
+  // world point -> screen pixels (for floating HUD popups)
+  project(x: number, y: number, z: number): { x: number; y: number; visible: boolean } {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    return {
+      x: (v.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+      visible: v.z < 1,
+    };
+  }
+
   // Remove everything except the permanent lights (used between races).
   clearScene() {
     const keepSet = new Set(this.permanent);

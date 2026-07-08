@@ -143,6 +143,23 @@ table.grid tr.you td { background: rgba(255,207,77,0.1); color: var(--gold); fon
 #hud-center { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%); font-size: 92px; font-weight: 800; text-shadow: 0 0 30px currentColor; }
 #hud-help { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); color: var(--dim); font-size: 12px; }
 #hud-coins { top: 60px; left: 26px; font-size: 22px; color: var(--gold); text-shadow: 0 2px 8px rgba(0,0,0,0.8); }
+#hud-score { top: 50px; left: 50%; transform: translateX(-50%); font-size: 34px; color: var(--gold); text-shadow: 0 0 14px rgba(243,186,47,0.6), 0 2px 8px rgba(0,0,0,0.8); }
+#hud-combo { position: absolute; top: 92px; left: 50%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 0.2s; }
+#hud-combo .ctxt { font-size: 24px; font-weight: 900; font-style: italic; color: var(--gold); text-shadow: 0 0 12px currentColor; }
+#hud-combo .cbar { width: 120px; height: 5px; background: rgba(255,255,255,0.15); border-radius: 3px; margin: 2px auto 0; overflow: hidden; }
+#hud-combo .cf { height: 100%; width: 0%; background: var(--gold); border-radius: 3px; }
+#hud-popups { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.popup {
+  position: absolute; transform: translate(-50%, -50%);
+  font-size: 22px; font-weight: 900; font-style: italic;
+  text-shadow: 0 0 10px currentColor, 0 2px 4px rgba(0,0,0,0.8);
+  animation: popfloat 1s ease-out forwards; white-space: nowrap;
+}
+@keyframes popfloat {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  20% { opacity: 1; transform: translate(-50%, -70%) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -160%) scale(1); }
+}
 #hud-item {
   position: absolute; bottom: 76px; left: 50%; transform: translateX(-50%);
   padding: 8px 18px; font-weight: 800; font-size: 16px; letter-spacing: 1px;
@@ -190,6 +207,34 @@ table.grid tr.you td { background: rgba(255,207,77,0.1); color: var(--gold); fon
   .garage-wrap { flex-direction: column; align-items: center; }
   .car-list { width: 100%; max-height: 30vh; }
 }
+
+/* ---------- menu high score / results score ---------- */
+.hiscore { color: var(--gold); font-weight: 800; letter-spacing: 2px; font-size: 14px; margin-top: 8px; opacity: 0.85; }
+.score-block { text-align: center; margin-top: 18px; }
+.score-big { font-size: 52px; font-weight: 900; color: var(--gold); text-shadow: 0 0 22px rgba(243,186,47,0.6); line-height: 1; }
+.score-big span { font-size: 22px; opacity: 0.7; }
+.score-best { font-size: 14px; letter-spacing: 2px; color: var(--dim); font-weight: 800; margin-top: 4px; }
+
+/* ---------- settings ---------- */
+.settings-panel { width: 520px; max-width: 92vw; padding: 24px; margin-top: 22px; display: flex; flex-direction: column; gap: 16px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.set-label { font-size: 13px; font-weight: 800; letter-spacing: 2px; color: var(--dim); }
+.slider { -webkit-appearance: none; appearance: none; width: 260px; height: 8px; border-radius: 4px; background: #1a2233; outline: none; }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--gold); cursor: pointer; box-shadow: 0 0 10px rgba(243,186,47,0.7); }
+.slider::-moz-range-thumb { width: 20px; height: 20px; border: none; border-radius: 50%; background: var(--gold); cursor: pointer; }
+.set-controls { border-top: 1px solid var(--panel-edge); padding-top: 14px; }
+.ctrl-grid { display: grid; grid-template-columns: auto auto; gap: 6px 20px; margin-top: 10px; font-size: 14px; }
+.ctrl-grid span { color: var(--dim); }
+.ctrl-grid b { color: var(--text); text-align: right; }
+
+/* ---------- pause ---------- */
+.pause-overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(5,6,13,0.78); backdrop-filter: blur(3px); z-index: 50;
+}
+.pause-card { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.pause-title { font-size: 56px; font-weight: 900; letter-spacing: 4px; color: var(--gold); text-shadow: 0 0 24px rgba(243,186,47,0.6); margin-bottom: 8px; }
+.pause-card .btn { width: 260px; text-align: center; }
 
 .toast {
   position: absolute; top: 90px; left: 50%; transform: translateX(-50%);

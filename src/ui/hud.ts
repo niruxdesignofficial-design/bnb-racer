@@ -40,6 +40,9 @@ export class Hud {
       <div id="hud-coins" class="hud-item"></div>
       <div id="hud-pos" class="hud-item"></div>
       <div id="hud-time" class="hud-item"></div>
+      <div id="hud-score" class="hud-item"></div>
+      <div id="hud-combo"><span class="ctxt"></span><div class="cbar"><div class="cf"></div></div></div>
+      <div id="hud-popups"></div>
       <div id="hud-speed" class="hud-item"></div>
       <div id="hud-boost"><div class="bf"></div></div>
       <div id="hud-ulti"><div class="ulabel"></div><div class="utrack"><div class="uf"></div></div></div>
@@ -66,9 +69,51 @@ export class Hud {
     this.ultiLabel = this.q("#hud-ulti .ulabel");
     this.memeEl = this.q("#hud-meme");
     this.speedlines = this.q("#hud-speedlines");
+    this.scoreEl = this.q("#hud-score");
+    this.comboTxt = this.q("#hud-combo .ctxt");
+    this.comboBar = this.q("#hud-combo .cf");
+    this.comboWrap = this.q("#hud-combo");
+    this.popups = this.q("#hud-popups");
   }
 
   private speedlines!: HTMLElement;
+  private scoreEl!: HTMLElement;
+  private comboTxt!: HTMLElement;
+  private comboBar!: HTMLElement;
+  private comboWrap!: HTMLElement;
+  private popups!: HTMLElement;
+  private shownScore = 0;
+
+  setScore(points: number) {
+    // ease the displayed number toward the target for a "ticking up" feel
+    this.shownScore += (points - this.shownScore) * 0.3;
+    if (Math.abs(points - this.shownScore) < 1) this.shownScore = points;
+    this.scoreEl.textContent = Math.round(this.shownScore).toLocaleString("en-US");
+  }
+
+  setCombo(mult: number, frac: number) {
+    if (mult > 1.01) {
+      this.comboWrap.style.opacity = "1";
+      this.comboTxt.textContent = `x${mult.toFixed(1).replace(/\.0$/, "")}`;
+      this.comboBar.style.width = `${Math.round(frac * 100)}%`;
+      const hot = mult >= 5;
+      this.comboTxt.style.color = hot ? "#ff6bd0" : "var(--gold)";
+      this.comboBar.style.background = hot ? "#ff6bd0" : "var(--gold)";
+    } else {
+      this.comboWrap.style.opacity = "0";
+    }
+  }
+
+  popup(text: string, sx: number, sy: number, color: string) {
+    const p = document.createElement("div");
+    p.className = "popup";
+    p.textContent = text;
+    p.style.left = `${sx}px`;
+    p.style.top = `${sy}px`;
+    p.style.color = color;
+    this.popups.appendChild(p);
+    setTimeout(() => p.remove(), 1000);
+  }
 
   setCoins(n: number) {
     this.coins.textContent = `◈ ${n}`;
@@ -110,6 +155,10 @@ export class Hud {
     this.setCoins(0);
     this.setItem("", "");
     this.memeEl.classList.remove("play");
+    this.shownScore = 0;
+    this.setScore(0);
+    this.setCombo(1, 0);
+    this.popups.innerHTML = "";
   }
   hide() {
     this.root.classList.add("hidden");

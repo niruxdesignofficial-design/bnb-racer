@@ -27,8 +27,11 @@ interface SaveData {
   selectedCar: string;
   owned: OwnedCar[];
   bestLapMs: number | null;
+  bestScore: number;
   wins: number;
   races: number;
+  soundOn: boolean;
+  volume: number; // 0..1
 }
 
 function freshSave(): SaveData {
@@ -39,8 +42,11 @@ function freshSave(): SaveData {
     selectedCar: START_CAR,
     owned: [{ id: START_CAR, upgrades: zeroUpgrades() }],
     bestLapMs: null,
+    bestScore: 0,
     wins: 0,
     races: 0,
+    soundOn: true,
+    volume: 0.6,
   };
 }
 
@@ -105,6 +111,33 @@ class GameStateStore {
   }
   get races() {
     return this.data.races;
+  }
+  get bestScore() {
+    return this.data.bestScore;
+  }
+  get soundOn() {
+    return this.data.soundOn;
+  }
+  get volume() {
+    return this.data.volume;
+  }
+
+  setSound(on: boolean) {
+    this.data.soundOn = on;
+    this.save();
+  }
+  setVolume(v: number) {
+    this.data.volume = Math.max(0, Math.min(1, v));
+    this.save();
+  }
+  // returns true if this is a new record
+  recordScore(score: number): boolean {
+    if (score > this.data.bestScore) {
+      this.data.bestScore = score;
+      this.save();
+      return true;
+    }
+    return false;
   }
 
   connectWallet() {

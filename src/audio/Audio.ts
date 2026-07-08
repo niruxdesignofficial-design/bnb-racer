@@ -18,6 +18,20 @@ export class Audio {
   private musicStep = 0;
 
   enabled = true;
+  private volume = 0.6;
+
+  setEnabled(on: boolean) {
+    this.enabled = on;
+    if (!on) {
+      this.stopEngine();
+      this.stopMusic();
+    }
+  }
+
+  setVolume(v: number) {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.master) this.master.gain.value = this.volume;
+  }
 
   private ensure(): AudioContext | null {
     if (!this.enabled) return null;
@@ -26,7 +40,7 @@ export class Audio {
         const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         this.ctx = new Ctor();
         this.master = this.ctx.createGain();
-        this.master.gain.value = 0.5;
+        this.master.gain.value = this.volume;
         this.master.connect(this.ctx.destination);
         // white-noise buffer for whoosh/crash
         const len = this.ctx.sampleRate * 1;
@@ -162,6 +176,16 @@ export class Audio {
   fanfare() {
     const notes = [523, 659, 784, 1047];
     notes.forEach((n, i) => setTimeout(() => this.blip(n, 0.25, "square", 0.28), i * 130));
+  }
+  overtake() {
+    this.blip(700, 0.08, "square", 0.22);
+    setTimeout(() => this.blip(1050, 0.1, "square", 0.22), 70);
+  }
+  perfect() {
+    [660, 880, 1320].forEach((n, i) => setTimeout(() => this.blip(n, 0.14, "triangle", 0.25), i * 70));
+  }
+  uiClick() {
+    this.blip(520, 0.05, "square", 0.18);
   }
 
   // ---- music -------------------------------------------------------------

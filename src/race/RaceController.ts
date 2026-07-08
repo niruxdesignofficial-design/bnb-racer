@@ -12,6 +12,7 @@ import { buildCarMesh } from "../three/buildCarMesh";
 import { attachCharacter, DRIVER_ORDER, DRIVER_NAMES, type DriverId } from "../three/buildCharacter";
 import { Particles } from "../three/Particles";
 import { TrackChaos, type CarRef, type ChaosEvent } from "./TrackChaos";
+import { Score } from "./Score";
 import type { Audio } from "../audio/Audio";
 import type { Hud } from "../ui/hud";
 
@@ -32,6 +33,12 @@ interface Entry {
   mesh: THREE.Group;
 }
 
+export interface ScoreInfo {
+  score: number;
+  best: number;
+  isRecord: boolean;
+}
+
 export class RaceController {
   private track!: Track;
   private entries: Entry[] = [];
@@ -39,11 +46,17 @@ export class RaceController {
   private particles!: Particles;
 
   private chaos!: TrackChaos;
+  private score = new Score();
   private playerCoins = 0;
   private playerItem: ItemId | null = null;
   private ultiCharge = 0; // 0..1
   private ultiActiveTime = 0; // seconds remaining
   private playerDriver: DriverId = "cz";
+  private lastPlace = 4;
+  private goTime = 0;
+  private perfectStartDone = false;
+  private paused = false;
+  private pauseEl: HTMLElement | null = null;
 
   private keys: Record<string, boolean> = {};
   private raceActive = false;
@@ -62,8 +75,9 @@ export class RaceController {
     private world: World,
     private hud: Hud,
     private audio: Audio,
-    private onFinish: (rows: RaceResultRow[], coinBonus: number) => void,
+    private onFinish: (rows: RaceResultRow[], coinBonus: number, score: ScoreInfo) => void,
     private onQuit: () => void,
+    private onRestart: () => void,
   ) {}
 
   start(trackIndex: number) {
@@ -81,6 +95,10 @@ export class RaceController {
     this.ultiCharge = 0;
     this.ultiActiveTime = 0;
     this.playerDriver = DRIVER_ORDER[0];
+    this.score.reset();
+    this.lastPlace = RACE.bots + 1;
+    this.perfectStartDone = false;
+    this.paused = false;
 
     // build world
     this.world.clearScene();
@@ -210,7 +228,8 @@ export class RaceController {
   private onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
     this.keys[e.code] = true;
-    if (e.code === "Escape") this.quit();
+    if (e.code === "Escape") this.togglePause();
+    if (this.paused) return;
     if (e.code === "KeyE") this.useItem();
     if (e.code === "KeyQ") this.activateUlti();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
@@ -225,6 +244,46 @@ export class RaceController {
     this.onQuit();
   }
 
+  private togglePause() {
+    if (this.finishing) return;
+    this.paused = !this.paused;
+    if (this.paused) {
+      this.audio.stopEngine();
+      this.showPauseMenu();
+    } else {
+      this.pauseEl?.remove();
+      this.pauseEl = null;
+      if (this.raceActive) this.audio.startEngine();
+    }
+  }
+
+  private showPauseMenu() {
+    const ui = document.getElementById("ui")!;
+    const el = document.createElement("div");
+    el.className = "pause-overlay";
+    el.innerHTML = `<div class="pause-card">
+      <div class="pause-title">PAUSED</div>
+      <button class="btn green" data-a="resume">RESUME</button>
+      <button class="btn" data-a="restart">RESTART</button>
+      <button class="btn dim" data-a="quit">QUIT TO MENU</button>
+    </div>`;
+    el.querySelector('[data-a="resume"]')!.addEventListener("click", () => this.togglePause());
+    el.querySelector('[data-a="restart"]')!.addEventListener("click", () => {
+      this.audio.uiClick();
+      this.pauseEl?.remove();
+      this.dispose();
+      this.hud.hide();
+      this.onRestart();
+    });
+    el.querySelector('[data-a="quit"]')!.addEventListener("click", () => {
+      this.audio.uiClick();
+      this.pauseEl?.remove();
+      this.quit();
+    });
+    ui.appendChild(el);
+    this.pauseEl = el;
+  }
+
   private runCountdown() {
     const step = () => {
       this.countdownLeft -= 1;
@@ -236,6 +295,7 @@ export class RaceController {
         setTimeout(() => this.hud.setCenter("", ""), 800);
         this.raceActive = true;
         this.startTime = performance.now();
+        this.goTime = performance.now();
         this.audio.startEngine();
         this.audio.blip(880, 0.15);
         for (const e of this.entries) e.racer.lastLapStart = 0;
@@ -248,6 +308,10 @@ export class RaceController {
   // ---- loop -------------------------------------------------------------
 
   private tick(dt: number) {
+    if (this.paused) {
+      this.world.render();
+      return;
+    }
     if (this.raceActive) this.elapsedMs = performance.now() - this.startTime;
 
     // rubber-band: stragglers get a little more top speed so the pack stays close
@@ -277,10 +341,16 @@ export class RaceController {
 
     if (this.raceActive) {
       for (const { racer } of this.entries) {
-        racer.advance(this.track, this.elapsedMs, RACE.laps);
+        const crossed = racer.advance(this.track, this.elapsedMs, RACE.laps);
+        if (crossed && racer.info.isPlayer && !racer.finished) {
+          const d = this.score.add(500, 1);
+          this.popupAt(racer.car.x, racer.car.y, `LAP +${d}`, "#36c9ff");
+          this.audio.blip(660, 0.12);
+        }
         racer.checkStuck(this.track, dt, this.raceActive);
       }
       this.updateUlti(dt);
+      this.updateScoring(dt);
     }
 
     // engine pitch tracks player speed
@@ -297,28 +367,78 @@ export class RaceController {
     if (!this.finishing && this.player.finished) this.finish();
   }
 
+  private updateScoring(dt: number) {
+    this.score.tick(dt);
+
+    // perfect start: reward stabbing the throttle right on GO
+    if (!this.perfectStartDone && (this.keys["ArrowUp"] || this.keys["KeyW"])) {
+      this.perfectStartDone = true;
+      const react = performance.now() - this.goTime;
+      if (react < 280 && react >= 0) {
+        this.player.car.overdrive = 1.0;
+        this.player.car.overdriveMult = 1.5;
+        const d = this.score.add(300, 1);
+        this.popupAt(this.player.car.x, this.player.car.y, `PERFECT START +${d}`, "#27c07a");
+        this.hud.meme("PERFECT START");
+        this.audio.perfect();
+        this.addShake(0.2, 6);
+      }
+    }
+
+    // drift banking
+    const drift = this.score.updateDrift(dt, this.player.car.driftAmount, this.player.car.speed);
+    if (drift > 0) {
+      this.popupAt(this.player.car.x, this.player.car.y, `DRIFT +${drift}`, "#ff6bd0");
+      this.audio.blip(520, 0.08, "sawtooth", 0.15);
+    }
+
+    // overtakes (player climbs the order)
+    if (this.player.place < this.lastPlace) {
+      const gained = this.lastPlace - this.player.place;
+      const d = this.score.add(220 * gained, 1);
+      this.popupAt(this.player.car.x, this.player.car.y, `OVERTAKE +${d}`, "#f3ba2f");
+      this.hud.meme(pick(MEMES.overtake));
+      this.audio.overtake();
+    }
+    this.lastPlace = this.player.place;
+  }
+
+  private popupAt(worldX: number, worldZ: number, text: string, color: string) {
+    const s = this.world.project(worldX, 14, worldZ);
+    if (s.visible) this.hud.popup(text, s.x, s.y, color);
+  }
+
   // ---- chaos / items / ultis --------------------------------------------
 
   private handleChaos(ev: ChaosEvent) {
     switch (ev.kind) {
-      case "coin":
+      case "coin": {
         this.playerCoins += 1;
         this.ultiCharge = Math.min(1, this.ultiCharge + ULTI.chargePerCoin);
         this.burst(ev.pos, 8, 0xf3ba2f, 6);
         this.hud.setCoins(this.playerCoins);
-        this.audio.blip(1200, 0.06, "sine");
+        const d = this.score.add(50, 0.25);
+        this.popupAt(ev.pos.x, ev.pos.y, `+${d}`, "#f3ba2f");
+        // coin pitch rises with the combo
+        this.audio.blip(1000 + this.score.multiplier * 120, 0.06, "sine");
         break;
-      case "pad":
+      }
+      case "pad": {
         this.burst(ev.pos, 6, 0x27c07a, 8);
         if (ev.isPlayer) {
+          const d = this.score.add(120, 0.5);
+          this.popupAt(ev.pos.x, ev.pos.y, `BOOST +${d}`, "#27c07a");
           this.hud.meme(pick(MEMES.boostPad));
           this.audio.whoosh();
           this.addShake(0.18, 5);
         }
         break;
+      }
       case "hazard":
         this.burst(ev.pos, 6, 0xe0552a, 12);
         if (ev.isPlayer) {
+          this.score.breakCombo();
+          this.popupAt(ev.pos.x, ev.pos.y, "COMBO LOST", "#e0552a");
           this.hud.meme(pick(MEMES.hazard));
           this.audio.crash();
           this.addShake(0.35, 12);
@@ -341,6 +461,8 @@ export class RaceController {
     this.playerItem = null;
     this.hud.setItem("", "");
     const car = this.player.car;
+    const d = this.score.add(60, 0.5);
+    this.popupAt(car.x, car.y, `+${d}`, "#f3ba2f");
     switch (id) {
       case "shield":
         car.shield = ITEMS.shield.duration;
@@ -406,6 +528,8 @@ export class RaceController {
     this.ultiActiveTime = dur;
     this.audio.ulti();
     this.addShake(0.3, 10);
+    const d = this.score.add(200, 1);
+    this.popupAt(car.x, car.y, `ULTI +${d}`, "#9b6bff");
     switch (this.playerDriver) {
       case "cz": // SAFU shield: invincible + ram
         car.shield = dur;
@@ -545,11 +669,18 @@ export class RaceController {
 
     const ult = ULTI_LABELS[this.playerDriver];
     this.hud.setUlti(this.ultiActiveTime > 0 ? 1 : this.ultiCharge, this.ultiCharge >= 1 || this.ultiActiveTime > 0, ult.label, ult.color);
+    this.hud.setScore(this.score.points);
+    this.hud.setCombo(this.score.multiplier, this.score.comboFrac);
   }
 
   private finish() {
     this.finishing = true;
     this.raceActive = false;
+    // placement bonus into the score
+    const placeBonus = [2500, 1200, 600, 250][this.player.place - 1] ?? 100;
+    this.score.addFlat(placeBonus);
+    const finalScore = this.score.points;
+    const isRecord = State.recordScore(finalScore);
     this.hud.setCenter("FINISH", "#27c07a");
     setTimeout(() => {
       this.updatePositions();
@@ -570,7 +701,11 @@ export class RaceController {
       this.hud.hide();
       this.audio.stopEngine();
       if (this.player.place === 1) this.audio.fanfare();
-      this.onFinish(rows, this.playerCoins * CHAOS.coinValue);
+      this.onFinish(rows, this.playerCoins * CHAOS.coinValue, {
+        score: finalScore,
+        best: State.bestScore,
+        isRecord,
+      });
     }, 1600);
   }
 }
