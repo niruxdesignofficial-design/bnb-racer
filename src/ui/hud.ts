@@ -38,6 +38,7 @@ export class Hud {
     this.root.innerHTML = `
       <div id="hud-lap" class="hud-item"></div>
       <div id="hud-coins" class="hud-item"></div>
+      <div id="hud-standings"></div>
       <div id="hud-pos" class="hud-item"></div>
       <div id="hud-time" class="hud-item"></div>
       <div id="hud-score" class="hud-item"></div>
@@ -74,6 +75,25 @@ export class Hud {
     this.comboBar = this.q("#hud-combo .cf");
     this.comboWrap = this.q("#hud-combo");
     this.popups = this.q("#hud-popups");
+    this.standings = this.q("#hud-standings");
+  }
+
+  private standings!: HTMLElement;
+
+  setStandings(rows: { rank: number; name: string; color: number; isPlayer: boolean; gap?: boolean }[], total: number) {
+    const hx = (c: number) => "#" + c.toString(16).padStart(6, "0");
+    const esc = (s: string) => s.replace(/</g, "&lt;");
+    this.standings.innerHTML =
+      `<div class="st-title">${total} RACERS</div>` +
+      rows
+        .map(
+          (r) =>
+            `<div class="st-row${r.isPlayer ? " me" : ""}${r.gap ? " gap" : ""}">` +
+            `<span class="st-rank">${r.rank}</span>` +
+            `<span class="st-chip" style="background:${hx(r.color)}"></span>` +
+            `<span class="st-name">${esc(r.name)}</span></div>`,
+        )
+        .join("");
   }
 
   private speedlines!: HTMLElement;
@@ -159,6 +179,7 @@ export class Hud {
     this.setScore(0);
     this.setCombo(1, 0);
     this.popups.innerHTML = "";
+    this.standings.innerHTML = "";
   }
   hide() {
     this.root.classList.add("hidden");

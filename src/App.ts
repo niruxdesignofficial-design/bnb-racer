@@ -1,4 +1,4 @@
-import { CARS, RARITY, UPGRADE, REWARDS, BRAND, type StatKey } from "./config";
+import { CARS, RARITY, UPGRADE, REWARDS, BRAND, RACE, type StatKey } from "./config";
 import { TRACKS } from "./game/Track";
 import { State } from "./state/GameState";
 import { fmtCurrency, fmtTime } from "./ui/theme";
@@ -167,7 +167,7 @@ export class App {
 
     // actions
     const actions = this.el("div", "menu-actions");
-    actions.appendChild(this.button("PLAY", "green big", () => this.startRace()));
+    actions.appendChild(this.button("PLAY", "green big", () => this.showLobby()));
     actions.appendChild(this.button("GARAGE", "", () => this.showGarage()));
     actions.appendChild(this.button("LEADERBOARD", "gold", () => this.showLeaderboard()));
     actions.appendChild(this.button("SETTINGS", "dim", () => this.showSettings()));
@@ -445,9 +445,15 @@ export class App {
     const table = this.el("table", "grid") as HTMLTableElement;
     table.innerHTML = `<thead><tr><th>POS</th><th>RACER</th><th>WALLET</th><th>BEST LAP</th><th>TIME</th></tr></thead>`;
     const tb = document.createElement("tbody");
-    for (const r of rows) {
+    // with a big field, show the top 10 plus your row if you finished lower
+    const TOP = 10;
+    const shownRows = rows.filter((r, i) => i < TOP || r.isPlayer);
+    let prevPlace = 0;
+    for (const r of shownRows) {
       const tr = document.createElement("tr");
       if (r.isPlayer) tr.className = "you";
+      if (r.place - prevPlace > 1) tr.classList.add("gaprow");
+      prevPlace = r.place;
       tr.innerHTML = `<td>${ordinal(r.place)}</td>
         <td><span class="chip" style="background:${hex(r.bodyColor)}"></span> &nbsp;${r.isPlayer ? "YOU" : r.name}</td>
         <td style="color:var(--dim)">${r.wallet}</td>
@@ -480,6 +486,77 @@ export class App {
     acts.appendChild(this.button("GARAGE", "", () => this.showGarage()));
     acts.appendChild(this.button("MAIN MENU", "dim", () => this.showMenu()));
     s.appendChild(acts);
+    this.setScreen(s);
+  }
+
+  // ---- LOBBY (matchmaking flavour) --------------------------------------
+
+  showLobby() {
+    this.hud.hide();
+    const total = RACE.bots + 1;
+    const s = this.el("div", "screen");
+    s.appendChild(this.el("div", "rtitle", "MATCHMAKING"));
+    s.appendChild(this.el("div", "rsub", "FINDING RACERS ON BNB CHAIN"));
+    const count = this.el("div", "lobby-count", `1 / ${total} RACERS`);
+    s.appendChild(count);
+    const list = this.el("div", "lobby-list");
+    s.appendChild(list);
+    const acts = this.el("div", "row-actions");
+    s.appendChild(acts);
+
+    // build the roster: YOU + simulated players
+    const rng = makeRng((Math.random() * 1e9) | 0);
+    const palette = [
+      0x2a6df0, 0xd23b3b, 0x27c07a, 0x9b6bff, 0xf3ba2f, 0xff6bd0, 0x36c9ff, 0xe0552a,
+      0x1f8f5f, 0xff9f1c, 0x8338ec, 0x06d6a0, 0xef476f, 0x118ab2, 0xffd166,
+    ];
+    const roster = [{ name: "YOU", wallet: State.wallet, you: true }];
+    for (let i = 0; i < RACE.bots; i++) {
+      roster.push({ name: randomRacerName(rng), wallet: randomWallet(rng), you: false });
+    }
+
+    let started = false;
+    const begin = () => {
+      if (started) return;
+      started = true;
+      clearInterval(timer);
+      this.startRace();
+    };
+    acts.appendChild(this.button("START NOW", "green", begin));
+    acts.appendChild(this.button("CANCEL", "dim", () => {
+      started = true;
+      clearInterval(timer);
+      this.showMenu();
+    }));
+
+    let joined = 0;
+    const addRow = () => {
+      const p = roster[joined];
+      const row = this.el("div", "lobby-row" + (p.you ? " you" : ""));
+      const ping = 12 + Math.floor(Math.random() * 60);
+      row.innerHTML = `<span class="lb-chip" style="background:${hex(palette[joined % palette.length])}"></span>
+        <span class="lb-name">${p.you ? "YOU" : p.name}</span>
+        <span class="lb-wallet">${p.wallet}</span>
+        <span class="lb-ping">${ping}ms</span>`;
+      list.appendChild(row);
+      joined++;
+      count.textContent = `${joined} / ${total} RACERS`;
+      this.audio.blip(500 + joined * 12, 0.04, "sine", 0.12);
+    };
+    addRow(); // YOU first
+
+    const timer = window.setInterval(() => {
+      if (joined >= total) {
+        clearInterval(timer);
+        count.textContent = `GRID READY · ${total} RACERS`;
+        count.classList.add("ready");
+        this.audio.blip(880, 0.15);
+        setTimeout(begin, 700);
+        return;
+      }
+      addRow();
+    }, 85);
+
     this.setScreen(s);
   }
 

@@ -10,8 +10,9 @@ export const GAME = {
 
 export const RACE = {
   laps: 3,
-  bots: 3, // opponents; total cars = bots + 1
+  bots: 19, // simulated players; total cars = bots + 1 (a full lobby)
   countdownSeconds: 3,
+  standingsShown: 8, // rows in the live standings panel
 };
 
 // Currency earned by finishing position (index 0 = 1st place).

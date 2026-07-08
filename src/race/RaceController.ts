@@ -9,7 +9,7 @@ import { randomRacerName, randomWallet, makeRng } from "../web3/wallet";
 import { World } from "../three/World";
 import { buildTrackWorld } from "../three/buildTrackMesh";
 import { buildCarMesh } from "../three/buildCarMesh";
-import { attachCharacter, DRIVER_ORDER, DRIVER_NAMES, type DriverId } from "../three/buildCharacter";
+import { attachCharacter, attachGenericCharacter, DRIVER_ORDER, DRIVER_NAMES, type DriverId } from "../three/buildCharacter";
 import { Particles } from "../three/Particles";
 import { TrackChaos, type CarRef, type ChaosEvent } from "./TrackChaos";
 import { Score } from "./Score";
@@ -53,6 +53,8 @@ export class RaceController {
   private ultiActiveTime = 0; // seconds remaining
   private playerDriver: DriverId = "cz";
   private lastPlace = 4;
+  private startLen = 0;
+  private standingsFrame = 0;
   private goTime = 0;
   private perfectStartDone = false;
   private paused = false;
@@ -82,6 +84,8 @@ export class RaceController {
 
   start(trackIndex: number) {
     this.track = new Track(TRACKS[trackIndex % TRACKS.length]);
+    this.startLen = this.track.project(this.track.startPos).t * this.track.total;
+    this.lastPlace = RACE.bots + 1;
     this.world.setEnvironment(this.track.def.bgColor);
 
     // reset per-race state
@@ -141,18 +145,22 @@ export class RaceController {
 
   // ---- setup ------------------------------------------------------------
 
-  private gridSlot(index: number): { pos: Vec2; angle: number } {
-    const t = this.track;
-    const ang = t.startAngle;
-    const fx = Math.cos(ang), fy = Math.sin(ang);
+  // Place grid cars back along the racing line (robust for a big field).
+  private posAlong(len: number, lateral: number): { pos: Vec2; angle: number } {
+    const total = this.track.total;
+    const wrap = (v: number) => ((v % total) + total) % total;
+    const a = this.track.pointAtLength(wrap(len));
+    const b = this.track.pointAtLength(wrap(len + 6));
+    const ang = Math.atan2(b.y - a.y, b.x - a.x);
     const nx = -Math.sin(ang), ny = Math.cos(ang);
+    return { pos: { x: a.x + nx * lateral, y: a.y + ny * lateral }, angle: ang };
+  }
+
+  private gridSlot(index: number): { pos: Vec2; angle: number } {
     const row = Math.floor(index / 2), col = index % 2;
-    const along = -40 - row * 50;
-    const lat = col === 0 ? -26 : 26;
-    return {
-      pos: { x: t.startPos.x + fx * along + nx * lat, y: t.startPos.y + fy * along + ny * lat },
-      angle: ang,
-    };
+    const along = 40 + row * 46;
+    const lat = col === 0 ? -28 : 28;
+    return this.posAlong(this.startLen - along, lat);
   }
 
   private createRacers() {
@@ -162,22 +170,25 @@ export class RaceController {
     const slot = this.gridSlot(0);
     const pCar = new Car(State.effectiveStats(carId), slot.pos, slot.angle);
     this.player = new Racer(pCar, { name: "YOU", wallet: State.wallet, isPlayer: true, carTextureKey: "" }, null);
-    this.addEntry(this.player, def.bodyColor, def.accentColor, DRIVER_ORDER[0]);
+    this.addEntry(this.player, def.bodyColor, def.accentColor, DRIVER_ORDER[0], true);
 
-    // bots
+    // simulated players
     const seed = (Math.random() * 1e9) | 0;
     const rng = makeRng(seed);
-    const skillPool = shuffle([0.62, 0.78, 0.92, 0.7, 0.85], rng);
     const others = CARS.filter((c) => c.id !== carId);
     for (let i = 0; i < RACE.bots; i++) {
+      const named = i < 3; // the 3 other BNB stars (Doge / Elon / Palu)
       const cd = others[i % others.length];
-      const skill = clamp(skillPool[i] + (rng() - 0.5) * 0.08, 0.5, 0.98);
+      const skill = clamp(0.6 + rng() * 0.36, 0.5, 0.98);
       const s = this.gridSlot(i + 1);
+      const bodyColor = named ? cd.bodyColor : BOT_COLORS[(i - 3) % BOT_COLORS.length];
+      const accentColor = named ? cd.accentColor : darken(bodyColor);
+      const base = named ? cd.base : { speed: 1.0, accel: 1.0, handling: 1.0, boost: 1.0 };
       const stats = {
-        speed: cd.base.speed * (0.9 + skill * 0.16),
-        accel: cd.base.accel * (0.9 + skill * 0.14),
-        handling: cd.base.handling * (0.92 + skill * 0.12),
-        boost: cd.base.boost,
+        speed: base.speed * (0.9 + skill * 0.16),
+        accel: base.accel * (0.9 + skill * 0.14),
+        handling: base.handling * (0.92 + skill * 0.12),
+        boost: base.boost,
       };
       const car = new Car(stats, s.pos, s.angle);
       const profile: BotProfile = {
@@ -186,22 +197,25 @@ export class RaceController {
         skill,
         cornering: clamp(0.5 + skill * 0.5 + (rng() - 0.5) * 0.1, 0.3, 1),
         errorRate: clamp(0.06 * (1 - skill) + 0.01, 0.005, 0.09),
-        bodyColor: cd.bodyColor,
-        accentColor: cd.accentColor,
+        bodyColor,
+        accentColor,
         carTextureKey: "",
       };
-      // each bot rides one of the named BNB drivers
-      const driver = DRIVER_ORDER[(i + 1) % DRIVER_ORDER.length];
-      const racer = new Racer(car, { name: DRIVER_NAMES[driver], wallet: profile.wallet, isPlayer: false, carTextureKey: "" }, new BotDriver(car, profile));
-      this.addEntry(racer, cd.bodyColor, cd.accentColor, driver);
+      const name = named ? DRIVER_NAMES[DRIVER_ORDER[i + 1]] : profile.name;
+      const driverSpec: DriverId | number = named ? DRIVER_ORDER[i + 1] : 1000 + i;
+      const racer = new Racer(car, { name, wallet: profile.wallet, isPlayer: false, carTextureKey: "" }, new BotDriver(car, profile));
+      this.addEntry(racer, bodyColor, accentColor, driverSpec, false);
     }
   }
 
-  private addEntry(racer: Racer, bodyColor: number, accentColor: number, driver: DriverId) {
+  private addEntry(racer: Racer, bodyColor: number, accentColor: number, driver: DriverId | number, shadow: boolean) {
     const mesh = buildCarMesh(bodyColor, accentColor);
     mesh.position.set(racer.car.x, 0, racer.car.y);
     mesh.rotation.y = -racer.car.angle;
-    attachCharacter(mesh, driver);
+    if (typeof driver === "string") attachCharacter(mesh, driver);
+    else attachGenericCharacter(mesh, driver);
+    // only the player casts shadows so a big field stays fast
+    if (!shadow) mesh.traverse((o) => { (o as THREE.Mesh).castShadow = false; });
 
     // SAFU shield bubble (hidden unless shielded)
     const shield = new THREE.Mesh(
@@ -361,10 +375,38 @@ export class RaceController {
     this.updateCamera(dt);
     this.particles.update(dt);
     this.updateHud();
+    if (++this.standingsFrame % 8 === 0) this.updateStandings();
 
     this.world.render();
 
     if (!this.finishing && this.player.finished) this.finish();
+  }
+
+  private updateStandings() {
+    const sorted = [...this.entries].sort((a, b) => a.racer.place - b.racer.place);
+    const shown = RACE.standingsShown;
+    const rows: { rank: number; name: string; color: number; isPlayer: boolean; gap?: boolean }[] = [];
+    for (let i = 0; i < Math.min(shown, sorted.length); i++) {
+      const e = sorted[i];
+      rows.push({
+        rank: e.racer.place,
+        name: e.racer.info.name,
+        color: (e.mesh.userData as { bodyColor: number }).bodyColor,
+        isPlayer: e.racer.info.isPlayer,
+      });
+    }
+    // always show the player, even when outside the visible top rows
+    if (this.player.place > shown) {
+      const pe = this.entries.find((e) => e.racer.info.isPlayer)!;
+      rows.push({
+        rank: this.player.place,
+        name: "YOU",
+        color: (pe.mesh.userData as { bodyColor: number }).bodyColor,
+        isPlayer: true,
+        gap: true,
+      });
+    }
+    this.hud.setStandings(rows, this.entries.length);
   }
 
   private updateScoring(dt: number) {
@@ -728,11 +770,16 @@ function rollItem(): ItemId {
 function clamp(v: number, lo: number, hi: number) {
   return v < lo ? lo : v > hi ? hi : v;
 }
-function shuffle<T>(arr: T[], rng: () => number): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
+
+// distinct car colours for the big simulated-player field
+const BOT_COLORS = [
+  0x2a6df0, 0xd23b3b, 0x27c07a, 0x9b6bff, 0xf3ba2f, 0xff6bd0, 0x36c9ff, 0xe0552a,
+  0x1f8f5f, 0xff9f1c, 0x8338ec, 0x06d6a0, 0xef476f, 0x118ab2, 0xffd166, 0xf15bb5,
+  0x00bbf9, 0xfb5607, 0x3a86ff, 0xb5179e,
+];
+function darken(c: number): number {
+  const r = ((c >> 16) & 255) * 0.28;
+  const g = ((c >> 8) & 255) * 0.28;
+  const b = (c & 255) * 0.28;
+  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
 }

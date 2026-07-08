@@ -101,6 +101,7 @@ table.grid { border-collapse: collapse; margin-top: 24px; width: 780px; max-widt
 table.grid th { color: var(--dim); font-size: 12px; letter-spacing: 1px; text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--panel-edge); }
 table.grid td { padding: 10px 12px; font-size: 16px; border-bottom: 1px solid rgba(28,39,64,0.5); }
 table.grid tr.you td { background: rgba(255,207,77,0.1); color: var(--gold); font-weight: 700; }
+table.grid tr.gaprow td { border-top: 2px dashed rgba(255,255,255,0.18); }
 .chip { width: 26px; height: 15px; border-radius: 3px; display: inline-block; vertical-align: middle; }
 
 .earn { font-size: 34px; font-weight: 800; color: var(--green); margin-top: 24px; }
@@ -148,6 +149,20 @@ table.grid tr.you td { background: rgba(255,207,77,0.1); color: var(--gold); fon
 #hud-combo .ctxt { font-size: 24px; font-weight: 900; font-style: italic; color: var(--gold); text-shadow: 0 0 12px currentColor; }
 #hud-combo .cbar { width: 120px; height: 5px; background: rgba(255,255,255,0.15); border-radius: 3px; margin: 2px auto 0; overflow: hidden; }
 #hud-combo .cf { height: 100%; width: 0%; background: var(--gold); border-radius: 3px; }
+#hud-standings {
+  position: absolute; top: 96px; left: 22px; width: 210px;
+  background: rgba(5,6,13,0.55); border: 1px solid rgba(243,186,47,0.25);
+  border-radius: 8px; padding: 6px 4px; backdrop-filter: blur(2px);
+}
+.st-title { font-size: 10px; font-weight: 800; letter-spacing: 2px; color: var(--gold); text-align: center; margin-bottom: 4px; opacity: 0.9; }
+.st-row { display: flex; align-items: center; gap: 7px; padding: 2px 8px; border-radius: 4px; font-size: 13px; }
+.st-row.me { background: rgba(243,186,47,0.18); }
+.st-row.gap { margin-top: 4px; border-top: 1px dashed rgba(255,255,255,0.15); padding-top: 4px; }
+.st-rank { width: 20px; text-align: right; color: var(--dim); font-weight: 800; font-size: 12px; }
+.st-row.me .st-rank { color: var(--gold); }
+.st-chip { width: 14px; height: 9px; border-radius: 2px; flex: none; }
+.st-name { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-row.me .st-name { color: var(--gold); font-weight: 800; }
 #hud-popups { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .popup {
   position: absolute; transform: translate(-50%, -50%);
@@ -214,6 +229,28 @@ table.grid tr.you td { background: rgba(255,207,77,0.1); color: var(--gold); fon
 .score-big { font-size: 52px; font-weight: 900; color: var(--gold); text-shadow: 0 0 22px rgba(243,186,47,0.6); line-height: 1; }
 .score-big span { font-size: 22px; opacity: 0.7; }
 .score-best { font-size: 14px; letter-spacing: 2px; color: var(--dim); font-weight: 800; margin-top: 4px; }
+
+/* ---------- lobby / matchmaking ---------- */
+.lobby-count { font-size: 22px; font-weight: 800; color: var(--gold); letter-spacing: 2px; margin: 18px 0 14px; }
+.lobby-count.ready { color: var(--green); animation: pulse 0.6s ease infinite alternate; }
+@keyframes pulse { to { opacity: 0.6; } }
+.lobby-list {
+  width: 560px; max-width: 94vw; max-height: 52vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 5px; padding: 6px;
+  background: rgba(13,18,32,0.6); border: 1px solid var(--panel-edge); border-radius: 12px;
+}
+.lobby-row {
+  display: flex; align-items: center; gap: 12px; padding: 8px 14px;
+  background: rgba(255,255,255,0.03); border-radius: 8px; font-size: 15px;
+  animation: joinrow 0.3s ease;
+}
+.lobby-row.you { background: rgba(243,186,47,0.14); border: 1px solid rgba(243,186,47,0.4); }
+@keyframes joinrow { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+.lb-chip { width: 22px; height: 13px; border-radius: 3px; flex: none; }
+.lb-name { font-weight: 800; min-width: 150px; }
+.lobby-row.you .lb-name { color: var(--gold); }
+.lb-wallet { color: var(--dim); font-size: 13px; margin-left: auto; }
+.lb-ping { color: var(--green); font-size: 12px; width: 54px; text-align: right; }
 
 /* ---------- settings ---------- */
 .settings-panel { width: 520px; max-width: 92vw; padding: 24px; margin-top: 22px; display: flex; flex-direction: column; gap: 16px; }
