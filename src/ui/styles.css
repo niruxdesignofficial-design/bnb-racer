@@ -158,6 +158,14 @@ table.grid tr.you td { background: rgba(255,207,77,0.1); color: var(--gold); fon
 #hud-ulti .ulabel { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--dim); }
 #hud-ulti .utrack { height: 10px; background: #1a2233; border-radius: 3px; overflow: hidden; margin-top: 2px; }
 #hud-ulti .uf { height: 100%; width: 0%; background: var(--gold); transition: width 0.08s linear; }
+#hud-speedlines {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  transition: opacity 0.12s ease;
+  background: repeating-conic-gradient(from 0deg at 50% 50%,
+    rgba(255,255,255,0) 0deg, rgba(255,255,255,0.14) 0.6deg, rgba(255,255,255,0) 1.6deg);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 38%, #000 78%);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 38%, #000 78%);
+}
 #hud-meme {
   position: absolute; top: 120px; left: 50%; transform: translateX(-50%);
   font-size: 46px; font-weight: 900; font-style: italic; letter-spacing: 2px;

@@ -250,6 +250,16 @@ export class RaceController {
   private tick(dt: number) {
     if (this.raceActive) this.elapsedMs = performance.now() - this.startTime;
 
+    // rubber-band: stragglers get a little more top speed so the pack stays close
+    if (this.raceActive) {
+      let lead = -Infinity;
+      for (const e of this.entries) lead = Math.max(lead, e.racer.progress);
+      for (const { racer } of this.entries) {
+        const behind = lead - racer.progress;
+        racer.car.catchup = behind > 0.1 ? 1 + Math.min(0.18, (behind - 0.1) * 0.6) : 1;
+      }
+    }
+
     for (const { racer } of this.entries) {
       let input: CarInput = racer.info.isPlayer ? this.playerInput() : racer.bot!.computeInput(dt, this.track);
       if (!this.raceActive) input = { throttle: 0, steer: 0, boost: false };

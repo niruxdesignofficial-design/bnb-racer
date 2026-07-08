@@ -1,7 +1,11 @@
 import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
-// Renderer + scene + camera + lighting. Kept generic; the race controller
-// drives the camera and swaps in a track world.
+// Renderer + scene + camera + lighting + bloom. Kept generic; the race
+// controller drives the camera and swaps in a track world.
 
 export class World {
   readonly renderer: THREE.WebGLRenderer;
@@ -10,6 +14,7 @@ export class World {
   readonly sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private permanent: THREE.Object3D[] = [];
+  private composer: EffectComposer;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -50,6 +55,13 @@ export class World {
     this.scene.add(this.sun.target);
 
     this.permanent = [this.hemi, ambient, this.sun, this.sun.target];
+
+    // bloom pipeline (makes neon curbs / gold coins / boost glow)
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.5, 0.85);
+    this.composer.addPass(bloom);
+    this.composer.addPass(new OutputPass());
   }
 
   setEnvironment(bgColor: number) {
@@ -68,10 +80,11 @@ export class World {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.composer.setSize(w, h);
   }
 
   render() {
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
   }
 
   // Remove everything except the permanent lights (used between races).

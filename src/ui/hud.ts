@@ -44,6 +44,7 @@ export class Hud {
       <div id="hud-boost"><div class="bf"></div></div>
       <div id="hud-ulti"><div class="ulabel"></div><div class="utrack"><div class="uf"></div></div></div>
       <div id="hud-item" class="hidden"></div>
+      <div id="hud-speedlines"></div>
       <canvas id="hud-minimap" width="200" height="140"></canvas>
       <div id="hud-center"></div>
       <div id="hud-meme"></div>
@@ -64,7 +65,10 @@ export class Hud {
     this.ultiFill = this.q("#hud-ulti .uf");
     this.ultiLabel = this.q("#hud-ulti .ulabel");
     this.memeEl = this.q("#hud-meme");
+    this.speedlines = this.q("#hud-speedlines");
   }
+
+  private speedlines!: HTMLElement;
 
   setCoins(n: number) {
     this.coins.textContent = `◈ ${n}`;
@@ -123,6 +127,11 @@ export class Hud {
     this.speed.textContent = `${d.speedKph} KPH`;
     this.boostFill.style.width = `${Math.round(d.boostFrac * 100)}%`;
     this.boostFill.style.background = d.boosting ? "var(--gold)" : "var(--cyan)";
+
+    // speed lines intensify with pace / boost
+    const speedI = Math.max(0, Math.min(0.55, (d.speedKph - 130) / 160));
+    this.speedlines.style.opacity = String(d.boosting ? Math.max(0.85, speedI) : speedI);
+
     this.drawMap(d);
   }
 

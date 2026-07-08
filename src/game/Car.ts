@@ -30,6 +30,7 @@ export class Car {
   shield = 0; // seconds of hazard / collision immunity
   spin = 0; // seconds spun out (loss of control)
   spinDir = 1;
+  catchup = 1; // rubber-band top-speed multiplier (set by the race each frame)
 
   constructor(
     public stats: CarStats,
@@ -136,6 +137,7 @@ export class Car {
     const cap =
       PHYSICS.baseTopSpeed *
       s.speed *
+      this.catchup *
       (this.boosting ? PHYSICS.boost.maxTopSpeedMult : 1) *
       (overActive ? this.overdriveMult : 1);
     if (fComp > cap) fComp = cap;
