@@ -22,10 +22,15 @@ cars in a garage using in-game `$BNB` you earn.
 - **Back to menu:** `Esc`
 
 On track: collect gold **$BNB coins**, hit **green-candle boost pads**, dodge
-**red rug-pull hazards**, and grab **item boxes**. Finish order across 3 laps
-decides your placement; placement + coins pay out `$BNB`. Spend it in the
-**Garage** to buy new cars and upgrade their stats (top speed, acceleration,
-handling, boost) — upgrades change how the car drives.
+**red rug-pull hazards**, and grab **item boxes**. Chain actions to build a
+**combo multiplier** (up to x8) and rack up **points** — drifting banks points,
+overtakes and a perfect start pay bonuses, hazards break your combo. Your final
+**score** sets a persistent **high score** and converts to bonus `$BNB`.
+
+Finish order across 3 laps decides your placement; placement + coins + score pay
+out `$BNB`. Spend it in the **Garage** to buy new cars and upgrade their stats
+(top speed, acceleration, handling, boost) — upgrades change how the car drives.
+**Pause** with `ESC`; tweak sound/volume in **Settings**.
 
 ## Run locally
 
