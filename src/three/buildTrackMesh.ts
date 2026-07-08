@@ -118,6 +118,29 @@ export function buildTrackWorld(track: Track): THREE.Group {
     }
   }
 
+  // --- trackside meme signage (flat, readable from overhead) --------------
+  const words = ["WAGMI", "SAFU", "BUILD", "BNB", "LFG", "4", "PUMP", "HODL", "FEW"];
+  let w = 0;
+  for (let i = 6; i < n; i += 34) {
+    const p = pts[i];
+    const nrm = normals[i];
+    const t = tangent(pts, i);
+    const side = w % 2 === 0 ? 1 : -1;
+    const dist = hw + 62;
+    const cx = p.x + nrm.x * dist * side;
+    const cz = p.y + nrm.y * dist * side;
+    const tex = makeTextTexture(words[w % words.length]);
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(90, 34),
+      new THREE.MeshStandardMaterial({ map: tex, transparent: true, emissive: 0xf3ba2f, emissiveIntensity: 0.35, emissiveMap: tex }),
+    );
+    sign.rotation.x = -Math.PI / 2;
+    sign.rotation.z = -Math.atan2(t.y, t.x) + Math.PI / 2;
+    sign.position.set(cx, 0.4, cz);
+    group.add(sign);
+    w++;
+  }
+
   return group;
 }
 
@@ -213,6 +236,22 @@ function makeGridTexture(lineColor: number): THREE.Texture {
   ctx.moveTo(0, 64);
   ctx.lineTo(128, 64);
   ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeTextTexture(text: string): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 96;
+  const ctx = c.getContext("2d")!;
+  ctx.clearRect(0, 0, 256, 96);
+  ctx.font = "bold 62px 'Segoe UI', system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(243,186,47,0.92)";
+  ctx.fillText(text, 128, 50);
   const tex = new THREE.CanvasTexture(c);
   tex.anisotropy = 4;
   return tex;

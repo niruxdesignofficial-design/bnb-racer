@@ -89,7 +89,7 @@ export interface CarDef {
 export const CARS: CarDef[] = [
   {
     id: "sol-hatch",
-    name: "SOL Hatch",
+    name: "BNB Hatch",
     rarity: "common",
     bodyColor: 0x27c07a,
     accentColor: 0x0c3a24,
@@ -145,3 +145,67 @@ export const CARS: CarDef[] = [
 
 export const START_CURRENCY = 300;
 export const START_CAR = "sol-hatch";
+
+// ---------------------------------------------------------------------------
+// BNB branding
+// ---------------------------------------------------------------------------
+export const BRAND = {
+  title: "BNB RACER",
+  tagline: "BNB CHAIN ARCADE RACING",
+  currency: "$BNB",
+  gold: 0xf3ba2f,
+  goldCss: "#f3ba2f",
+  black: 0x0b0e11,
+};
+
+// Meme callouts (speech + toast). Kept short so speechSynthesis reads well.
+export const MEMES = {
+  overtake: ["WAGMI", "PUMP IT", "Few understand", "LFG", "Number go up"],
+  win: ["Funds are SAFU", "WAGMI", "Built different", "GG BNB"],
+  hazard: ["RUG", "FUD", "Ngmi", "Down bad"],
+  boostPad: ["GREEN CANDLE", "PUMP", "Send it"],
+  coin: ["+BNB"],
+};
+
+// ---------------------------------------------------------------------------
+// On-track chaos knobs
+// ---------------------------------------------------------------------------
+export const CHAOS = {
+  coinValue: 12, // $BNB per coin collected in a race
+  coinCount: 34, // coins scattered around the loop
+  coinRadius: 26, // pickup distance
+  coinRespawnSec: 6, // a collected coin comes back after this many seconds
+  boostPadCount: 6,
+  boostPadForce: 900, // instantaneous forward speed added
+  boostPadRadius: 40,
+  hazardCount: 7,
+  hazardRadius: 34,
+  hazardSlow: 0.55, // velocity retained when you hit a hazard
+  hazardSpin: 2.4, // angular kick (rad/s-ish) when you hit it
+  itemBoxCount: 5,
+  itemBoxRadius: 32,
+  itemBoxRespawnSec: 5,
+};
+
+export type ItemId = "shield" | "rocket" | "missile" | "pump";
+export const ITEMS: Record<ItemId, { label: string; color: number; duration: number }> = {
+  shield: { label: "SAFU SHIELD", color: 0x36c9ff, duration: 4 },
+  rocket: { label: "ROCKET", color: 0xf3ba2f, duration: 1.6 },
+  missile: { label: "FUD MISSILE", color: 0xe0552a, duration: 0 },
+  pump: { label: "MINI PUMP", color: 0x27c07a, duration: 0.7 },
+};
+
+// ---------------------------------------------------------------------------
+// Driver ultimates (charge fills from drifting + collecting coins)
+// ---------------------------------------------------------------------------
+export const ULTI = {
+  chargePerCoin: 0.14,
+  chargePerDriftSec: 0.10,
+  passivePerSec: 0.03,
+  duration: {
+    cz: 3.2, // SAFU shield: invincible + ram
+    doge: 2.0, // Much Speed: unstoppable dash
+    elon: 2.4, // Rocket: huge boost
+    palu: 1.8, // Degen Gamble: random big/small
+  } as Record<string, number>,
+};

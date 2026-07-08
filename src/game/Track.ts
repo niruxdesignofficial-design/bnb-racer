@@ -178,13 +178,13 @@ function catmull(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: number): Vec2 {
 
 export const TRACKS: TrackDef[] = [
   {
-    id: "solana-speedway",
-    name: "Solana Speedway",
+    id: "bnb-speedway",
+    name: "BNB Chain Speedway",
     halfWidth: 78,
     startIndex: 0,
-    bgColor: 0x0a1018,
-    roadColor: 0x2a2f3a,
-    edgeColor: 0x36c9ff,
+    bgColor: 0x0b0e11,
+    roadColor: 0x23262c,
+    edgeColor: 0xf3ba2f,
     controls: [
       { x: 300, y: 200 },
       { x: 800, y: 160 },
@@ -198,13 +198,13 @@ export const TRACKS: TrackDef[] = [
     ],
   },
   {
-    id: "degen-loop",
-    name: "Degen Loop",
+    id: "binance-boulevard",
+    name: "Binance Boulevard",
     halfWidth: 70,
     startIndex: 0,
-    bgColor: 0x120a18,
-    roadColor: 0x2f2a3a,
-    edgeColor: 0xff6bd0,
+    bgColor: 0x0e0b05,
+    roadColor: 0x2b2820,
+    edgeColor: 0xffd964,
     controls: [
       { x: 260, y: 260 },
       { x: 700, y: 300 },

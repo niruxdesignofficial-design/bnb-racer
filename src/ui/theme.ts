@@ -3,7 +3,7 @@ export const COLORS = {
   panel: 0x0d1220,
   panelEdge: 0x1c2740,
   cyan: 0x36c9ff,
-  gold: 0xffcf4d,
+  gold: 0xf3ba2f,
   pink: 0xff6bd0,
   green: 0x27c07a,
   red: 0xe0552a,
@@ -14,7 +14,7 @@ export const COLORS = {
 
 export const CSS = {
   cyan: "#36c9ff",
-  gold: "#ffcf4d",
+  gold: "#f3ba2f",
   pink: "#ff6bd0",
   green: "#27c07a",
   red: "#e0552a",

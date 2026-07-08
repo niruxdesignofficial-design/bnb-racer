@@ -1,4 +1,4 @@
-import { CARS, RARITY, UPGRADE, REWARDS, type StatKey } from "./config";
+import { CARS, RARITY, UPGRADE, REWARDS, BRAND, type StatKey } from "./config";
 import { TRACKS } from "./game/Track";
 import { State } from "./state/GameState";
 import { fmtCurrency, fmtTime } from "./ui/theme";
@@ -16,6 +16,17 @@ const STAT_LABELS: { k: StatKey; label: string }[] = [
 ];
 
 const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
+
+// BNB diamond emblem (procedural SVG, gold).
+const BNB_DIAMOND = `<svg class="bnb-mark" viewBox="0 0 48 48" width="72" height="72" aria-hidden="true">
+  <g fill="${BRAND.goldCss}">
+    <rect x="19" y="3" width="10" height="10" transform="rotate(45 24 8)"/>
+    <rect x="19" y="35" width="10" height="10" transform="rotate(45 24 40)"/>
+    <rect x="3" y="19" width="10" height="10" transform="rotate(45 8 24)"/>
+    <rect x="35" y="19" width="10" height="10" transform="rotate(45 40 24)"/>
+    <rect x="16.5" y="16.5" width="15" height="15" transform="rotate(45 24 24)"/>
+  </g>
+</svg>`;
 
 export class App {
   private ui: HTMLElement;
@@ -97,12 +108,12 @@ export class App {
     this.hud.hide();
     const s = this.el("div", "screen");
 
-    s.appendChild(this.el("div", "title", "PUMPRACE"));
-    s.appendChild(this.el("div", "subtitle", "ON-CHAIN ARCADE RACING &nbsp;•&nbsp; SEASON 1"));
+    s.appendChild(this.el("div", "brandrow", `${BNB_DIAMOND}<div class="title">${BRAND.title}</div>`));
+    s.appendChild(this.el("div", "subtitle", `${BRAND.tagline} &nbsp;•&nbsp; SEASON 1`));
 
     // wallet hud
     const whud = this.el("div", "wallet-hud panel");
-    whud.innerHTML = `<div><div class="bal">${fmtCurrency(State.currency)} $PUMP</div>
+    whud.innerHTML = `<div><div class="bal">${fmtCurrency(State.currency)} $BNB</div>
       <div class="waddr">${State.walletConnected ? "Phantom  " + State.wallet : "Wallet not connected"}</div></div>`;
     if (!State.walletConnected) {
       const c = this.button("CONNECT", "pink sm", () => {
@@ -151,7 +162,7 @@ export class App {
     s.appendChild(actions);
 
     s.appendChild(this.el("div", "footer-note",
-      "Simulated economy — in-game $PUMP only. No real crypto, no NFTs, no server. Runs 100% offline."));
+      "Simulated economy — in-game $BNB only. No real crypto, no NFTs, no server. Runs 100% offline."));
 
     this.setScreen(s);
     this.preview.start();
@@ -169,7 +180,7 @@ export class App {
     head.innerHTML = `<div><div class="rtitle">GARAGE</div><div class="rsub">COLLECT · UPGRADE · DOMINATE</div></div>`;
     const bal = this.el("div");
     bal.style.cssText = "color:var(--gold);font-size:26px;font-weight:800;";
-    bal.textContent = `${fmtCurrency(State.currency)} $PUMP`;
+    bal.textContent = `${fmtCurrency(State.currency)} $BNB`;
     head.appendChild(bal);
     s.appendChild(head);
 
@@ -267,7 +278,7 @@ export class App {
     const action = this.el("div", "detail-action");
     if (!owned) {
       const can = State.currency >= def.price;
-      const btn = this.button(`BUY — ${fmtCurrency(def.price)} $PUMP`, can ? "gold big" : "dim big", () => {
+      const btn = this.button(`BUY — ${fmtCurrency(def.price)} $BNB`, can ? "gold big" : "dim big", () => {
         if (State.buyCar(def.id)) {
           this.toast(`${def.name} acquired`);
           this.showGarage();
@@ -362,11 +373,11 @@ export class App {
     table.appendChild(tb);
     s.appendChild(table);
 
-    s.appendChild(this.el("div", "earn", `+ ${fmtCurrency(earned)} $PUMP`));
+    s.appendChild(this.el("div", "earn", `+ ${fmtCurrency(earned)} $BNB`));
     let sub = `Placement ${fmtCurrency(placementReward)}  •  Finish ${REWARDS.finishBonus}`;
     if (beatRecord) sub += `  •  New lap record +${REWARDS.lapRecordBonus}`;
     s.appendChild(this.el("div", "earn-sub", sub));
-    s.appendChild(this.el("div", "balance-line", `Balance: ${fmtCurrency(State.currency)} $PUMP`));
+    s.appendChild(this.el("div", "balance-line", `Balance: ${fmtCurrency(State.currency)} $BNB`));
 
     const acts = this.el("div", "row-actions");
     acts.appendChild(this.button("RACE AGAIN", "green", () => this.startRace()));
