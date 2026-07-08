@@ -5,15 +5,25 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "prisma generate && tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.api.json",
+    "postinstall": "prisma generate",
+    "db:push": "prisma db push",
+    "db:migrate": "prisma migrate deploy",
+    "prisma:studio": "prisma studio"
   },
   "dependencies": {
-    "three": "^0.164.1"
+    "@prisma/client": "^5.22.0",
+    "@solana/web3.js": "^1.98.4",
+    "bs58": "^6.0.0",
+    "three": "^0.164.1",
+    "tweetnacl": "^1.0.3"
   },
   "devDependencies": {
     "@types/three": "^0.164.0",
+    "@vercel/node": "^5.8.22",
+    "prisma": "^5.22.0",
     "typescript": "^5.4.5",
     "vite": "^5.2.11"
   }

@@ -7,6 +7,7 @@ import { CarPreview } from "./three/CarPreview";
 import { Hud } from "./ui/hud";
 import { RaceController, type RaceResultRow, type ScoreInfo } from "./race/RaceController";
 import { Audio } from "./audio/Audio";
+import { airdropEnabled, connectAndSignIn, signedIn, submitRace } from "./airdrop/client";
 import { randomRacerName, randomWallet, makeRng } from "./web3/wallet";
 
 const STAT_LABELS: { k: StatKey; label: string }[] = [
@@ -123,14 +124,32 @@ export class App {
     }
 
     // wallet hud
+    const airdrop = airdropEnabled();
+    const connected = airdrop ? signedIn() : State.walletConnected;
+    const addr = airdrop
+      ? signedIn()
+        ? "Phantom (airdrop live)"
+        : "Sign in to earn airdrop points"
+      : State.walletConnected
+        ? "Phantom  " + State.wallet
+        : "Wallet not connected";
     const whud = this.el("div", "wallet-hud panel");
     whud.innerHTML = `<div><div class="bal">${fmtCurrency(State.currency)} $BNB</div>
-      <div class="waddr">${State.walletConnected ? "Phantom  " + State.wallet : "Wallet not connected"}</div></div>`;
-    if (!State.walletConnected) {
+      <div class="waddr">${addr}</div></div>`;
+    if (!connected) {
       const c = this.button("CONNECT", "pink sm", () => {
-        State.connectWallet();
-        this.toast("Phantom connected (simulated)");
-        this.showMenu();
+        if (airdrop) {
+          connectAndSignIn()
+            .then(() => {
+              this.toast("Wallet signed in");
+              this.showMenu();
+            })
+            .catch((e) => this.toast(`connect failed: ${(e as Error).message}`));
+        } else {
+          State.connectWallet();
+          this.toast("Phantom connected (simulated)");
+          this.showMenu();
+        }
       });
       whud.appendChild(c);
     }
@@ -170,6 +189,7 @@ export class App {
     actions.appendChild(this.button("PLAY", "green big", () => this.showLobby()));
     actions.appendChild(this.button("GARAGE", "", () => this.showGarage()));
     actions.appendChild(this.button("LEADERBOARD", "gold", () => this.showLeaderboard()));
+    actions.appendChild(this.button("AIRDROP", "gold", () => { window.location.href = "./dashboard.html"; }));
     actions.appendChild(this.button("SETTINGS", "dim", () => this.showSettings()));
     s.appendChild(actions);
 
@@ -434,6 +454,22 @@ export class App {
     const earned = placementReward + REWARDS.finishBonus + coinBonus + scoreBonus + (beatRecord ? REWARDS.lapRecordBonus : 0);
     State.addCurrency(earned);
     State.recordRace(placeIdx, player?.bestLapMs ?? null);
+
+    // server-validated airdrop points (only the signed-in human player submits)
+    if (airdropEnabled() && signedIn() && player && player.finished) {
+      submitRace({
+        placement: player.place,
+        fieldSize: rows.length,
+        laps: RACE.laps,
+        bestLapMs: Math.round(player.bestLapMs ?? 0),
+        totalMs: Math.round(player.timeMs ?? 0),
+        clientScore: scoreInfo?.score ?? 0,
+        carId: State.selectedCarId,
+      }).then((r) => {
+        if (r?.granted != null) this.toast(`+${r.granted} airdrop points (server-validated)`);
+        else if (r?.error) this.toast(`airdrop: ${r.error}`);
+      });
+    }
 
     const win = placeIdx === 0;
     const s = this.el("div", "screen");

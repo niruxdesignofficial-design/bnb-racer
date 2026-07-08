@@ -1,0 +1,89 @@
+// BNB Racer — airdrop backend data model (Postgres).
+// Server-authoritative: points are computed + validated server-side; the
+// leaderboard and payouts are owned here. Bots never appear (they never submit).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Wallet {
+  pubkey      String    @id
+  pointsTotal BigInt    @default(0) // lifetime validated points (info only)
+  flagged     Boolean   @default(false) // excluded from payouts if true
+  flagReason  String?
+  nonce       String? // current sign-in challenge
+  nonceExp    DateTime?
+  createdAt   DateTime  @default(now())
+
+  races     Race[]
+  standings CycleStanding[]
+  payouts   Payout[]
+}
+
+model Race {
+  id          String   @id @default(cuid())
+  wallet      String
+  walletRef   Wallet   @relation(fields: [wallet], references: [pubkey])
+  cycleId     String
+  placement   Int
+  fieldSize   Int
+  laps        Int
+  bestLapMs   Int
+  totalMs     Int
+  points      Int // AUTHORITATIVE points the server granted (not client-reported)
+  clientScore Int      @default(0) // what the client claimed, for anomaly review only
+  validated   Boolean  @default(true)
+  reason      String? // rejection / flag reason
+  ip          String?
+  submittedAt DateTime @default(now())
+
+  @@index([wallet, submittedAt])
+  @@index([cycleId])
+}
+
+model Cycle {
+  id           String   @id @default(cuid())
+  startsAt     DateTime @unique
+  endsAt       DateTime
+  poolLamports BigInt   @default(0) // snapshot of the pool used for this cycle
+  status       String   @default("open") // open | paid
+  createdAt    DateTime @default(now())
+
+  standings CycleStanding[]
+  payouts   Payout[]
+
+  @@index([status, endsAt])
+}
+
+model CycleStanding {
+  id             String @id @default(cuid())
+  cycleId        String
+  cycle          Cycle  @relation(fields: [cycleId], references: [id])
+  wallet         String
+  walletRef      Wallet @relation(fields: [wallet], references: [pubkey])
+  points         Int
+  rank           Int
+  rewardLamports BigInt @default(0)
+
+  @@unique([cycleId, wallet])
+}
+
+model Payout {
+  id          String   @id @default(cuid())
+  cycleId     String
+  cycle       Cycle    @relation(fields: [cycleId], references: [id])
+  wallet      String
+  walletRef   Wallet   @relation(fields: [wallet], references: [pubkey])
+  lamports    BigInt
+  txSignature String?
+  status      String   @default("pending") // pending | sent | failed
+  createdAt   DateTime @default(now())
+
+  // idempotency: at most one payout per wallet per cycle -> never double-pay
+  @@unique([cycleId, wallet])
+}
