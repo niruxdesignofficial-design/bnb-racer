@@ -118,7 +118,7 @@ export class App {
     const def = State.carDef(State.selectedCarId);
     const rar = RARITY[def.rarity];
     const card = this.el("div", "car-card panel");
-    this.preview.setCar(def.bodyColor, def.accentColor);
+    this.preview.setCar(def.bodyColor, def.accentColor, "cz");
     card.appendChild(this.preview.canvas);
     const info = this.el("div", "car-info");
     info.appendChild(this.el("div", "car-name", def.name));
@@ -219,7 +219,7 @@ export class App {
     const d = this.el("div", "detail panel");
     d.style.borderColor = hex(rar.color);
 
-    this.preview.setCar(def.bodyColor, def.accentColor);
+    this.preview.setCar(def.bodyColor, def.accentColor, "cz");
     d.appendChild(this.preview.canvas);
 
     d.appendChild(this.el("div", "dname", def.name));

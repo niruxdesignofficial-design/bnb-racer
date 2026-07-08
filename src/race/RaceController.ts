@@ -9,6 +9,7 @@ import { randomRacerName, randomWallet, makeRng } from "../web3/wallet";
 import { World } from "../three/World";
 import { buildTrackWorld } from "../three/buildTrackMesh";
 import { buildCarMesh } from "../three/buildCarMesh";
+import { attachCharacter, DRIVER_ORDER, DRIVER_NAMES, type DriverId } from "../three/buildCharacter";
 import { Particles } from "../three/Particles";
 import type { Hud } from "../ui/hud";
 
@@ -123,7 +124,7 @@ export class RaceController {
     const slot = this.gridSlot(0);
     const pCar = new Car(State.effectiveStats(carId), slot.pos, slot.angle);
     this.player = new Racer(pCar, { name: "YOU", wallet: State.wallet, isPlayer: true, carTextureKey: "" }, null);
-    this.addEntry(this.player, def.bodyColor, def.accentColor);
+    this.addEntry(this.player, def.bodyColor, def.accentColor, DRIVER_ORDER[0]);
 
     // bots
     const seed = (Math.random() * 1e9) | 0;
@@ -151,15 +152,18 @@ export class RaceController {
         accentColor: cd.accentColor,
         carTextureKey: "",
       };
-      const racer = new Racer(car, { name: profile.name, wallet: profile.wallet, isPlayer: false, carTextureKey: "" }, new BotDriver(car, profile));
-      this.addEntry(racer, cd.bodyColor, cd.accentColor);
+      // each bot rides one of the named BNB drivers
+      const driver = DRIVER_ORDER[(i + 1) % DRIVER_ORDER.length];
+      const racer = new Racer(car, { name: DRIVER_NAMES[driver], wallet: profile.wallet, isPlayer: false, carTextureKey: "" }, new BotDriver(car, profile));
+      this.addEntry(racer, cd.bodyColor, cd.accentColor, driver);
     }
   }
 
-  private addEntry(racer: Racer, bodyColor: number, accentColor: number) {
+  private addEntry(racer: Racer, bodyColor: number, accentColor: number, driver: DriverId) {
     const mesh = buildCarMesh(bodyColor, accentColor);
     mesh.position.set(racer.car.x, 0, racer.car.y);
     mesh.rotation.y = -racer.car.angle;
+    attachCharacter(mesh, driver);
     this.world.scene.add(mesh);
     racer.info.carTextureKey = String(bodyColor);
     this.entries.push({ racer, mesh });

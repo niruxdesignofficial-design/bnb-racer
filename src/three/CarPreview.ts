@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildCarMesh } from "./buildCarMesh";
+import { attachCharacter, type DriverId } from "./buildCharacter";
 
 // A self-contained spinning 3D car preview for the menu / garage, rendered
 // into its own small canvas.
@@ -35,7 +36,7 @@ export class CarPreview {
     this.scene.add(rim);
   }
 
-  setCar(bodyColor: number, accentColor: number) {
+  setCar(bodyColor: number, accentColor: number, driver?: DriverId) {
     if (this.car) {
       this.scene.remove(this.car);
       this.car.traverse((o) => {
@@ -44,6 +45,7 @@ export class CarPreview {
       });
     }
     this.car = buildCarMesh(bodyColor, accentColor);
+    if (driver) attachCharacter(this.car, driver);
     this.car.rotation.y = -0.6;
     this.scene.add(this.car);
   }
