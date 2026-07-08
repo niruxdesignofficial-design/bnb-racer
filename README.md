@@ -1,25 +1,31 @@
-# PumpRace
+# BNB Racer
 
-A **3D** top-down arcade racer with a Solana/web3 **aesthetic** — you actually
-drive a low-poly car (steer, drift, boost) on a 3D track viewed from an angled
-overhead camera, race 3 believable bots, and collect + upgrade cars in a garage
-using in-game currency you earn.
+A **3D** top-down arcade racer with a **BNB Chain** aesthetic — drive a low-poly
+car (steer, drift, boost) on a 3D track viewed from an angled overhead camera,
+race 3 believable bots each riding a crypto driver (CZ, Palu, Doge, Elon),
+grab coins and items, unleash your driver's ultimate, and collect + upgrade
+cars in a garage using in-game `$BNB` you earn.
 
-> **Honest disclaimer:** the economy is 100% simulated. `$PUMP` is an in-game
-> currency only. There are **no real transactions, no NFTs, no server, no
-> wallet integration** beyond a cosmetic "connect" button. It runs entirely in
-> your browser, offline. The crypto styling is theme, not a live on-chain economy.
+> **Honest disclaimer:** the economy is 100% simulated. `$BNB` here is an
+> in-game currency only. There are **no real transactions, no NFTs, no server,
+> no real wallet integration** beyond a cosmetic "connect" button. It runs
+> entirely in your browser, offline. The crypto styling is theme, not a live
+> on-chain economy.
 
 ## Play
 
 - **Steer:** Arrow keys or `A` / `D`
 - **Accelerate / brake+reverse:** `Up`/`Down` or `W` / `S`
 - **Boost (nitro):** `Space` (limited tank, recharges)
+- **Use item:** `E` (SAFU shield / rocket / mini-pump / FUD missile)
+- **Ultimate:** `Q` (charges from drifting + coins; each driver's ulti differs)
 - **Back to menu:** `Esc`
 
-Finish order across 3 laps decides your placement; higher placement pays more
-`$PUMP`. Spend it in the **Garage** to buy new cars and upgrade their stats
-(top speed, acceleration, handling, boost) — upgrades change how the car drives.
+On track: collect gold **$BNB coins**, hit **green-candle boost pads**, dodge
+**red rug-pull hazards**, and grab **item boxes**. Finish order across 3 laps
+decides your placement; placement + coins pay out `$BNB`. Spend it in the
+**Garage** to buy new cars and upgrade their stats (top speed, acceleration,
+handling, boost) — upgrades change how the car drives.
 
 ## Run locally
 
