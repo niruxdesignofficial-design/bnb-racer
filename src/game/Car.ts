@@ -24,6 +24,13 @@ export class Car {
   driftAmount = 0; // 0..1, how sideways we are (for smoke/fx)
   offRoad = false;
 
+  // transient effects driven by boost pads / items / ultis / spin-outs
+  overdrive = 0; // seconds of raised speed cap + extra thrust
+  overdriveMult = 1;
+  shield = 0; // seconds of hazard / collision immunity
+  spin = 0; // seconds spun out (loss of control)
+  spinDir = 1;
+
   constructor(
     public stats: CarStats,
     start: Vec2,
@@ -45,6 +52,17 @@ export class Car {
   update(dt: number, input: CarInput, track: Track) {
     dt = Math.min(dt, 1 / 30); // clamp huge frames so physics can't explode
     const s = this.stats;
+
+    // --- transient effects --------------------------------------------------
+    const overActive = this.overdrive > 0;
+    if (overActive) this.overdrive = Math.max(0, this.overdrive - dt);
+    if (this.shield > 0) this.shield = Math.max(0, this.shield - dt);
+    if (this.spin > 0) {
+      this.spin = Math.max(0, this.spin - dt);
+      this.angle += this.spinDir * 8 * dt;
+      input = { throttle: input.throttle * 0.2, steer: 0, boost: false };
+    }
+
     const fx = Math.cos(this.angle);
     const fy = Math.sin(this.angle);
     const fwd = this.vx * fx + this.vy * fy;
@@ -91,6 +109,13 @@ export class Car {
       );
     }
 
+    // --- overdrive thrust (boost pads / rocket / dash) ----------------------
+    if (overActive) {
+      const b = PHYSICS.boost.force * 1.3 * this.overdriveMult;
+      ax += fx * b;
+      ay += fy * b;
+    }
+
     this.vx += ax * dt;
     this.vy += ay * dt;
 
@@ -107,9 +132,12 @@ export class Car {
     this.driftAmount = Math.min(1, Math.abs(lComp) / 140);
     lComp *= Math.max(0, latRetain);
 
-    // top-speed cap (boost raises the ceiling)
+    // top-speed cap (boost / overdrive raise the ceiling)
     const cap =
-      PHYSICS.baseTopSpeed * s.speed * (this.boosting ? PHYSICS.boost.maxTopSpeedMult : 1);
+      PHYSICS.baseTopSpeed *
+      s.speed *
+      (this.boosting ? PHYSICS.boost.maxTopSpeedMult : 1) *
+      (overActive ? this.overdriveMult : 1);
     if (fComp > cap) fComp = cap;
     const revCap = PHYSICS.reverseTopSpeed;
     if (fComp < -revCap) fComp = -revCap;

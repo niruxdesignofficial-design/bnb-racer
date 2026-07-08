@@ -6,6 +6,7 @@ import { World } from "./three/World";
 import { CarPreview } from "./three/CarPreview";
 import { Hud } from "./ui/hud";
 import { RaceController, type RaceResultRow } from "./race/RaceController";
+import { Audio } from "./audio/Audio";
 import { randomRacerName, randomWallet, makeRng } from "./web3/wallet";
 
 const STAT_LABELS: { k: StatKey; label: string }[] = [
@@ -33,6 +34,7 @@ export class App {
   private world: World;
   private hud: Hud;
   private preview: CarPreview;
+  private audio = new Audio();
   private race: RaceController | null = null;
   private screenEl: HTMLElement | null = null;
 
@@ -340,13 +342,13 @@ export class App {
 
   // ---- RESULTS ----------------------------------------------------------
 
-  showResults(rows: RaceResultRow[]) {
+  showResults(rows: RaceResultRow[], coinBonus = 0) {
     this.hud.hide();
     const player = rows.find((r) => r.isPlayer);
     const placeIdx = player ? player.place - 1 : rows.length - 1;
     const beatRecord = player?.bestLapMs != null && (State.bestLapMs == null || player.bestLapMs < State.bestLapMs);
     const placementReward = REWARDS.placement[placeIdx] ?? REWARDS.placement[REWARDS.placement.length - 1];
-    const earned = placementReward + REWARDS.finishBonus + (beatRecord ? REWARDS.lapRecordBonus : 0);
+    const earned = placementReward + REWARDS.finishBonus + coinBonus + (beatRecord ? REWARDS.lapRecordBonus : 0);
     State.addCurrency(earned);
     State.recordRace(placeIdx, player?.bestLapMs ?? null);
 
@@ -375,6 +377,7 @@ export class App {
 
     s.appendChild(this.el("div", "earn", `+ ${fmtCurrency(earned)} $BNB`));
     let sub = `Placement ${fmtCurrency(placementReward)}  •  Finish ${REWARDS.finishBonus}`;
+    if (coinBonus > 0) sub += `  •  Coins +${fmtCurrency(coinBonus)}`;
     if (beatRecord) sub += `  •  New lap record +${REWARDS.lapRecordBonus}`;
     s.appendChild(this.el("div", "earn-sub", sub));
     s.appendChild(this.el("div", "balance-line", `Balance: ${fmtCurrency(State.currency)} $BNB`));
@@ -398,7 +401,8 @@ export class App {
     this.race = new RaceController(
       this.world,
       this.hud,
-      (rows) => this.showResults(rows),
+      this.audio,
+      (rows, coins) => this.showResults(rows, coins),
       () => this.showMenu(),
     );
     this.race.start(this.trackIndex);

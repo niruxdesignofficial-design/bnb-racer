@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RACE, CARS } from "../config";
+import { RACE, CARS, CHAOS, ITEMS, ULTI, MEMES, type ItemId } from "../config";
 import { Track, TRACKS, type Vec2 } from "../game/Track";
 import { Car, resolveCarCollision, type CarInput } from "../game/Car";
 import { BotDriver, type BotProfile } from "../game/BotDriver";
@@ -11,6 +11,8 @@ import { buildTrackWorld } from "../three/buildTrackMesh";
 import { buildCarMesh } from "../three/buildCarMesh";
 import { attachCharacter, DRIVER_ORDER, DRIVER_NAMES, type DriverId } from "../three/buildCharacter";
 import { Particles } from "../three/Particles";
+import { TrackChaos, type CarRef, type ChaosEvent } from "./TrackChaos";
+import type { Audio } from "../audio/Audio";
 import type { Hud } from "../ui/hud";
 
 export interface RaceResultRow {
@@ -36,6 +38,13 @@ export class RaceController {
   private player!: Racer;
   private particles!: Particles;
 
+  private chaos!: TrackChaos;
+  private playerCoins = 0;
+  private playerItem: ItemId | null = null;
+  private ultiCharge = 0; // 0..1
+  private ultiActiveTime = 0; // seconds remaining
+  private playerDriver: DriverId = "cz";
+
   private keys: Record<string, boolean> = {};
   private raceActive = false;
   private finishing = false;
@@ -44,13 +53,16 @@ export class RaceController {
   private countdownLeft = RACE.countdownSeconds;
   private lastT = 0;
   private raf = 0;
+  private shakeTime = 0;
+  private shakeMag = 0;
 
   private camPos = new THREE.Vector3();
 
   constructor(
     private world: World,
     private hud: Hud,
-    private onFinish: (rows: RaceResultRow[]) => void,
+    private audio: Audio,
+    private onFinish: (rows: RaceResultRow[], coinBonus: number) => void,
     private onQuit: () => void,
   ) {}
 
@@ -64,13 +76,20 @@ export class RaceController {
     this.elapsedMs = 0;
     this.countdownLeft = RACE.countdownSeconds;
     this.entries = [];
+    this.playerCoins = 0;
+    this.playerItem = null;
+    this.ultiCharge = 0;
+    this.ultiActiveTime = 0;
+    this.playerDriver = DRIVER_ORDER[0];
 
     // build world
     this.world.clearScene();
     const trackWorld = buildTrackWorld(this.track);
     this.world.scene.add(trackWorld);
-    this.particles = new Particles(90);
+    this.particles = new Particles(120);
     this.world.scene.add(this.particles.group);
+    this.chaos = new TrackChaos(this.track);
+    this.world.scene.add(this.chaos.group);
 
     this.createRacers();
     this.bindInput();
@@ -99,6 +118,7 @@ export class RaceController {
     cancelAnimationFrame(this.raf);
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
+    this.audio.stopEngine();
   }
 
   // ---- setup ------------------------------------------------------------
@@ -164,11 +184,23 @@ export class RaceController {
     mesh.position.set(racer.car.x, 0, racer.car.y);
     mesh.rotation.y = -racer.car.angle;
     attachCharacter(mesh, driver);
+
+    // SAFU shield bubble (hidden unless shielded)
+    const shield = new THREE.Mesh(
+      new THREE.SphereGeometry(26, 16, 12),
+      new THREE.MeshStandardMaterial({ color: 0x36c9ff, emissive: 0x36c9ff, emissiveIntensity: 0.6, transparent: true, opacity: 0.28, side: THREE.DoubleSide }),
+    );
+    shield.position.y = 10;
+    shield.visible = false;
+    mesh.add(shield);
+
     this.world.scene.add(mesh);
     racer.info.carTextureKey = String(bodyColor);
     this.entries.push({ racer, mesh });
-    (mesh.userData as { bodyColor?: number }).bodyColor = bodyColor;
-    (mesh.userData as { accentColor?: number }).accentColor = accentColor;
+    const ud = mesh.userData as { bodyColor?: number; accentColor?: number; shield?: THREE.Mesh };
+    ud.bodyColor = bodyColor;
+    ud.accentColor = accentColor;
+    ud.shield = shield;
   }
 
   private bindInput() {
@@ -176,9 +208,12 @@ export class RaceController {
     window.addEventListener("keyup", this.onKeyUp);
   }
   private onKeyDown = (e: KeyboardEvent) => {
+    if (e.repeat) return;
     this.keys[e.code] = true;
     if (e.code === "Escape") this.quit();
-    if ([ "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space" ].includes(e.code)) e.preventDefault();
+    if (e.code === "KeyE") this.useItem();
+    if (e.code === "KeyQ") this.activateUlti();
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
   };
   private onKeyUp = (e: KeyboardEvent) => {
     this.keys[e.code] = false;
@@ -201,9 +236,12 @@ export class RaceController {
         setTimeout(() => this.hud.setCenter("", ""), 800);
         this.raceActive = true;
         this.startTime = performance.now();
+        this.audio.startEngine();
+        this.audio.blip(880, 0.15);
         for (const e of this.entries) e.racer.lastLapStart = 0;
       }
     };
+    this.audio.blip(440, 0.1);
     setTimeout(step, 1000);
   }
 
@@ -222,12 +260,21 @@ export class RaceController {
       for (let j = i + 1; j < this.entries.length; j++)
         resolveCarCollision(this.entries[i].racer.car, this.entries[j].racer.car);
 
+    const timeSec = performance.now() / 1000;
+    const refs: CarRef[] = this.entries.map((e) => ({ car: e.racer.car, isPlayer: e.racer.info.isPlayer }));
+    const events = this.chaos.update(dt, this.raceActive ? refs : [], timeSec);
+    for (const ev of events) this.handleChaos(ev);
+
     if (this.raceActive) {
       for (const { racer } of this.entries) {
         racer.advance(this.track, this.elapsedMs, RACE.laps);
         racer.checkStuck(this.track, dt, this.raceActive);
       }
+      this.updateUlti(dt);
     }
+
+    // engine pitch tracks player speed
+    this.audio.setEngine(this.player.car.speed / 340, this.player.car.boosting || this.player.car.overdrive > 0);
 
     this.updateMeshes(dt);
     this.updatePositions();
@@ -238,6 +285,151 @@ export class RaceController {
     this.world.render();
 
     if (!this.finishing && this.player.finished) this.finish();
+  }
+
+  // ---- chaos / items / ultis --------------------------------------------
+
+  private handleChaos(ev: ChaosEvent) {
+    switch (ev.kind) {
+      case "coin":
+        this.playerCoins += 1;
+        this.ultiCharge = Math.min(1, this.ultiCharge + ULTI.chargePerCoin);
+        this.burst(ev.pos, 8, 0xf3ba2f, 6);
+        this.hud.setCoins(this.playerCoins);
+        this.audio.blip(1200, 0.06, "sine");
+        break;
+      case "pad":
+        this.burst(ev.pos, 6, 0x27c07a, 8);
+        if (ev.isPlayer) {
+          this.hud.meme(pick(MEMES.boostPad));
+          this.audio.whoosh();
+          this.addShake(0.18, 5);
+        }
+        break;
+      case "hazard":
+        this.burst(ev.pos, 6, 0xe0552a, 12);
+        if (ev.isPlayer) {
+          this.hud.meme(pick(MEMES.hazard));
+          this.audio.crash();
+          this.addShake(0.35, 12);
+        }
+        break;
+      case "item":
+        if (!this.playerItem) {
+          this.playerItem = rollItem();
+          const it = ITEMS[this.playerItem];
+          this.hud.setItem(it.label, "#" + it.color.toString(16).padStart(6, "0"));
+          this.audio.blip(700, 0.12, "square");
+        }
+        break;
+    }
+  }
+
+  private useItem() {
+    if (!this.playerItem || !this.raceActive) return;
+    const id = this.playerItem;
+    this.playerItem = null;
+    this.hud.setItem("", "");
+    const car = this.player.car;
+    switch (id) {
+      case "shield":
+        car.shield = ITEMS.shield.duration;
+        this.hud.meme("SAFU");
+        break;
+      case "rocket":
+        car.overdrive = ITEMS.rocket.duration;
+        car.overdriveMult = 1.75;
+        this.audio.whoosh();
+        this.addShake(0.25, 8);
+        break;
+      case "pump":
+        car.overdrive = ITEMS.pump.duration;
+        car.overdriveMult = 1.4;
+        this.audio.whoosh();
+        break;
+      case "missile":
+        this.fireMissile();
+        this.audio.blip(300, 0.2, "sawtooth");
+        break;
+    }
+  }
+
+  private fireMissile() {
+    // hit the racer just ahead of the player on track
+    let target: Racer | null = null;
+    let bestGap = Infinity;
+    for (const { racer } of this.entries) {
+      if (racer.info.isPlayer) continue;
+      const gap = racer.progress - this.player.progress;
+      if (gap > 0 && gap < bestGap) {
+        bestGap = gap;
+        target = racer;
+      }
+    }
+    if (target && target.car.shield <= 0) {
+      target.car.spin = 1.0;
+      target.car.spinDir = Math.random() < 0.5 ? 1 : -1;
+      target.car.vx *= 0.5;
+      target.car.vy *= 0.5;
+      this.hud.meme("FUD!");
+    }
+  }
+
+  private updateUlti(dt: number) {
+    // charge from drifting + a passive trickle
+    if (this.player.car.driftAmount > 0.4) this.ultiCharge += ULTI.chargePerDriftSec * dt;
+    this.ultiCharge = Math.min(1, this.ultiCharge + ULTI.passivePerSec * dt);
+    if (this.ultiActiveTime > 0) {
+      this.ultiActiveTime -= dt;
+      const c = this.player.car;
+      // keep the effect topped up while active
+      if (this.playerDriver === "cz") c.shield = Math.max(c.shield, 0.2);
+      this.burst({ x: c.x - Math.cos(c.angle) * 20, y: c.y - Math.sin(c.angle) * 20 }, 6, 0xf3ba2f, 3);
+    }
+  }
+
+  private activateUlti() {
+    if (!this.raceActive || this.ultiCharge < 1 || this.ultiActiveTime > 0) return;
+    this.ultiCharge = 0;
+    const car = this.player.car;
+    const dur = ULTI.duration[this.playerDriver] ?? 2;
+    this.ultiActiveTime = dur;
+    this.audio.ulti();
+    this.addShake(0.3, 10);
+    switch (this.playerDriver) {
+      case "cz": // SAFU shield: invincible + ram
+        car.shield = dur;
+        car.overdrive = dur;
+        car.overdriveMult = 1.35;
+        this.hud.meme("FUNDS ARE SAFU");
+        break;
+      case "doge": // Much Speed dash
+        car.overdrive = dur;
+        car.overdriveMult = 1.7;
+        this.hud.meme("MUCH SPEED");
+        break;
+      case "elon": // Rocket
+        car.overdrive = dur;
+        car.overdriveMult = 1.9;
+        this.hud.meme("TO THE MOON");
+        break;
+      case "palu": // Degen Gamble
+        car.overdrive = dur;
+        car.overdriveMult = Math.random() < 0.5 ? 2.1 : 1.15;
+        this.hud.meme(car.overdriveMult > 1.5 ? "PUMP IT" : "RUGGED");
+        break;
+    }
+  }
+
+  private burst(pos: Vec2, count: number, color: number, spread: number) {
+    for (let i = 0; i < count; i++) {
+      this.particles.emit(pos.x, 8, pos.y, color, { size: 10, life: 0.4, spread: spread * 3, rise: 20 });
+    }
+  }
+
+  private addShake(time: number, mag: number) {
+    this.shakeTime = Math.max(this.shakeTime, time);
+    this.shakeMag = Math.max(this.shakeMag, mag);
   }
 
   private playerInput(): CarInput {
@@ -258,18 +450,25 @@ export class RaceController {
       const c = racer.car;
       mesh.position.set(c.x, 0, c.y);
       mesh.rotation.y = -c.angle;
-      const accent = (mesh.userData as { accent: THREE.MeshStandardMaterial }).accent;
-      accent.emissiveIntensity = c.boosting ? 3.2 : 1.4;
+      const ud = mesh.userData as {
+        accent: THREE.MeshStandardMaterial;
+        accentColor: number;
+        shield: THREE.Mesh;
+      };
+      const thrusting = c.boosting || c.overdrive > 0;
+      ud.accent.emissiveIntensity = thrusting ? 3.4 : 1.4;
+      if (ud.shield) ud.shield.visible = c.shield > 0;
 
-      // exhaust / drift fx
       const bx = c.x - Math.cos(c.angle) * 20;
       const bz = c.y - Math.sin(c.angle) * 20;
-      const accentColor = (mesh.userData as { accentColor: number }).accentColor;
-      if (c.boosting && Math.random() < 0.9) {
-        this.particles.emit(bx, 7, bz, 0x36c9ff, { size: 12, life: 0.35, spread: 26, rise: 12 });
-        this.particles.emit(bx, 7, bz, accentColor, { size: 8, life: 0.3, spread: 18, rise: 10 });
+      if (thrusting && Math.random() < 0.9) {
+        const col = c.overdrive > 0 ? 0xf3ba2f : 0x36c9ff;
+        this.particles.emit(bx, 7, bz, col, { size: 13, life: 0.35, spread: 26, rise: 12 });
+        this.particles.emit(bx, 7, bz, ud.accentColor, { size: 8, life: 0.3, spread: 18, rise: 10 });
       }
-      if ((c.driftAmount > 0.5 || c.offRoad) && c.speed > 60 && Math.random() < 0.5) {
+      if (c.spin > 0 && Math.random() < 0.8) {
+        this.particles.emit(bx, 4, bz, 0x9aa5b5, { size: 16, life: 0.5, spread: 40, rise: 22 });
+      } else if ((c.driftAmount > 0.5 || c.offRoad) && c.speed > 60 && Math.random() < 0.5) {
         this.particles.emit(bx, 4, bz, 0x9aa5b5, { size: 14, life: 0.5, spread: 24, rise: 22 });
       }
     }
@@ -292,7 +491,23 @@ export class RaceController {
     const desired = new THREE.Vector3(c.x + c.vx * lead, 340, c.y + 170 + c.vy * lead);
     const s = 1 - Math.pow(0.001, dt); // frame-rate independent smoothing
     this.camPos.lerp(desired, s);
-    this.world.camera.position.copy(this.camPos);
+
+    // screen shake
+    let sx = 0, sz = 0;
+    if (this.shakeTime > 0) {
+      this.shakeTime -= dt;
+      const m = this.shakeMag * Math.max(0, this.shakeTime) * 6;
+      sx = (Math.random() - 0.5) * m;
+      sz = (Math.random() - 0.5) * m;
+    }
+    this.world.camera.position.set(this.camPos.x + sx, this.camPos.y, this.camPos.z + sz);
+
+    // FOV kick when thrusting
+    const thrust = c.boosting || c.overdrive > 0;
+    const targetFov = thrust ? 60 : 52;
+    this.world.camera.fov += (targetFov - this.world.camera.fov) * Math.min(1, dt * 6);
+    this.world.camera.updateProjectionMatrix();
+
     this.world.camera.lookAt(c.x + c.vx * 0.3, 6, c.y + c.vy * 0.3);
     this.world.focusSun(c.x, c.y);
   }
@@ -317,6 +532,9 @@ export class RaceController {
       bounds: this.track.bounds(),
       trackPts: this.track.points,
     });
+
+    const ult = ULTI_LABELS[this.playerDriver];
+    this.hud.setUlti(this.ultiActiveTime > 0 ? 1 : this.ultiCharge, this.ultiCharge >= 1 || this.ultiActiveTime > 0, ult.label, ult.color);
   }
 
   private finish() {
@@ -340,9 +558,26 @@ export class RaceController {
         .sort((a, b) => a.place - b.place);
       this.dispose();
       this.hud.hide();
-      this.onFinish(rows);
+      this.audio.stopEngine();
+      if (this.player.place === 1) this.audio.fanfare();
+      this.onFinish(rows, this.playerCoins * CHAOS.coinValue);
     }, 1600);
   }
+}
+
+const ULTI_LABELS: Record<DriverId, { label: string; color: string }> = {
+  cz: { label: "SAFU SHIELD", color: "#36c9ff" },
+  doge: { label: "MUCH SPEED", color: "#f3ba2f" },
+  elon: { label: "ROCKET", color: "#e0552a" },
+  palu: { label: "DEGEN GAMBLE", color: "#9b6bff" },
+};
+
+function pick<T>(a: T[]): T {
+  return a[Math.floor(Math.random() * a.length)];
+}
+function rollItem(): ItemId {
+  const bag: ItemId[] = ["shield", "rocket", "rocket", "pump", "pump", "missile"];
+  return bag[Math.floor(Math.random() * bag.length)];
 }
 
 function clamp(v: number, lo: number, hi: number) {

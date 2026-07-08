@@ -25,19 +25,29 @@ export class Hud {
   private center: HTMLElement;
   private map: HTMLCanvasElement;
   private mapCtx: CanvasRenderingContext2D;
+  private coins: HTMLElement;
+  private item: HTMLElement;
+  private ultiWrap: HTMLElement;
+  private ultiFill: HTMLElement;
+  private ultiLabel: HTMLElement;
+  private memeEl: HTMLElement;
 
   constructor(parent: HTMLElement) {
     this.root = document.createElement("div");
     this.root.className = "hidden";
     this.root.innerHTML = `
       <div id="hud-lap" class="hud-item"></div>
+      <div id="hud-coins" class="hud-item"></div>
       <div id="hud-pos" class="hud-item"></div>
       <div id="hud-time" class="hud-item"></div>
       <div id="hud-speed" class="hud-item"></div>
       <div id="hud-boost"><div class="bf"></div></div>
+      <div id="hud-ulti"><div class="ulabel"></div><div class="utrack"><div class="uf"></div></div></div>
+      <div id="hud-item" class="hidden"></div>
       <canvas id="hud-minimap" width="200" height="140"></canvas>
       <div id="hud-center"></div>
-      <div id="hud-help">WASD / Arrows to drive &nbsp;•&nbsp; SPACE boost &nbsp;•&nbsp; ESC menu</div>
+      <div id="hud-meme"></div>
+      <div id="hud-help">WASD drive &nbsp;•&nbsp; SPACE boost &nbsp;•&nbsp; E item &nbsp;•&nbsp; Q ulti &nbsp;•&nbsp; ESC menu</div>
     `;
     parent.appendChild(this.root);
     this.lap = this.q("#hud-lap");
@@ -48,6 +58,43 @@ export class Hud {
     this.center = this.q("#hud-center");
     this.map = this.q("#hud-minimap") as HTMLCanvasElement;
     this.mapCtx = this.map.getContext("2d")!;
+    this.coins = this.q("#hud-coins");
+    this.item = this.q("#hud-item");
+    this.ultiWrap = this.q("#hud-ulti");
+    this.ultiFill = this.q("#hud-ulti .uf");
+    this.ultiLabel = this.q("#hud-ulti .ulabel");
+    this.memeEl = this.q("#hud-meme");
+  }
+
+  setCoins(n: number) {
+    this.coins.textContent = `◈ ${n}`;
+  }
+
+  setItem(label: string, color: string) {
+    if (!label) {
+      this.item.classList.add("hidden");
+      return;
+    }
+    this.item.classList.remove("hidden");
+    this.item.textContent = label;
+    this.item.style.color = color;
+    this.item.style.borderColor = color;
+  }
+
+  setUlti(frac: number, ready: boolean, label: string, color: string) {
+    this.ultiLabel.textContent = ready ? `${label}  ⚡ READY` : label;
+    this.ultiLabel.style.color = ready ? color : "var(--dim)";
+    this.ultiFill.style.width = `${Math.round(Math.min(1, frac) * 100)}%`;
+    this.ultiFill.style.background = color;
+    this.ultiWrap.style.borderColor = ready ? color : "var(--panel-edge)";
+    this.ultiWrap.style.boxShadow = ready ? `0 0 16px ${color}` : "none";
+  }
+
+  meme(text: string) {
+    this.memeEl.textContent = text;
+    this.memeEl.classList.remove("play");
+    void this.memeEl.offsetWidth; // restart animation
+    this.memeEl.classList.add("play");
   }
 
   private q(sel: string): HTMLElement {
@@ -56,6 +103,9 @@ export class Hud {
 
   show() {
     this.root.classList.remove("hidden");
+    this.setCoins(0);
+    this.setItem("", "");
+    this.memeEl.classList.remove("play");
   }
   hide() {
     this.root.classList.add("hidden");
