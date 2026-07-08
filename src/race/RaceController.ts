@@ -434,9 +434,11 @@ export class RaceController {
       this.audio.blip(520, 0.08, "sawtooth", 0.15);
     }
 
-    // overtakes (player climbs the order)
-    if (this.player.place < this.lastPlace) {
-      const gained = this.lastPlace - this.player.place;
+    // overtakes (player climbs the order) — ignore the first 1.5s while the
+    // big grid settles, and cap gains per event so the start can't be farmed
+    const settled = performance.now() - this.goTime > 1500;
+    if (settled && this.player.place < this.lastPlace) {
+      const gained = Math.min(3, this.lastPlace - this.player.place);
       const d = this.score.add(220 * gained, 1);
       this.popupAt(this.player.car.x, this.player.car.y, `OVERTAKE +${d}`, "#f3ba2f");
       this.hud.meme(pick(MEMES.overtake));

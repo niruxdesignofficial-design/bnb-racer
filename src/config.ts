@@ -173,17 +173,17 @@ export const MEMES = {
 // ---------------------------------------------------------------------------
 export const CHAOS = {
   coinValue: 12, // $BNB per coin collected in a race
-  coinCount: 34, // coins scattered around the loop
+  coinCount: 54, // coins scattered around the (longer) loop
   coinRadius: 26, // pickup distance
   coinRespawnSec: 6, // a collected coin comes back after this many seconds
-  boostPadCount: 6,
+  boostPadCount: 9,
   boostPadForce: 900, // instantaneous forward speed added
   boostPadRadius: 40,
-  hazardCount: 7,
+  hazardCount: 11,
   hazardRadius: 34,
   hazardSlow: 0.55, // velocity retained when you hit a hazard
   hazardSpin: 2.4, // angular kick (rad/s-ish) when you hit it
-  itemBoxCount: 5,
+  itemBoxCount: 8,
   itemBoxRadius: 32,
   itemBoxRespawnSec: 5,
 };
