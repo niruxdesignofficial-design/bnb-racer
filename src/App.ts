@@ -1,0 +1,406 @@
+import { CARS, RARITY, UPGRADE, REWARDS, type StatKey } from "./config";
+import { TRACKS } from "./game/Track";
+import { State } from "./state/GameState";
+import { fmtCurrency, fmtTime } from "./ui/theme";
+import { World } from "./three/World";
+import { CarPreview } from "./three/CarPreview";
+import { Hud } from "./ui/hud";
+import { RaceController, type RaceResultRow } from "./race/RaceController";
+import { randomRacerName, randomWallet, makeRng } from "./web3/wallet";
+
+const STAT_LABELS: { k: StatKey; label: string }[] = [
+  { k: "speed", label: "TOP SPEED" },
+  { k: "accel", label: "ACCELERATION" },
+  { k: "handling", label: "HANDLING" },
+  { k: "boost", label: "BOOST" },
+];
+
+const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
+
+export class App {
+  private ui: HTMLElement;
+  private world: World;
+  private hud: Hud;
+  private preview: CarPreview;
+  private race: RaceController | null = null;
+  private screenEl: HTMLElement | null = null;
+
+  private trackIndex = 0;
+  private viewCarId = State.selectedCarId;
+  private sessionSeed = (Math.random() * 1e9) | 0;
+
+  constructor() {
+    this.ui = document.getElementById("ui")!;
+    const canvas = document.getElementById("scene") as HTMLCanvasElement;
+    this.world = new World(canvas);
+    this.hud = new Hud(this.ui);
+    this.preview = new CarPreview();
+
+    const resize = () => this.world.resize(window.innerWidth, window.innerHeight);
+    window.addEventListener("resize", resize);
+    resize();
+
+    this.showMenu();
+  }
+
+  // ---- screen plumbing --------------------------------------------------
+
+  private setScreen(el: HTMLElement) {
+    if (this.screenEl) this.screenEl.remove();
+    this.preview.stop();
+    this.screenEl = el;
+    this.ui.appendChild(el);
+  }
+
+  private el(tag: string, cls = "", html = ""): HTMLElement {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html) e.innerHTML = html;
+    return e;
+  }
+
+  private button(label: string, cls: string, onClick: () => void): HTMLButtonElement {
+    const b = document.createElement("button");
+    b.className = `btn ${cls}`;
+    b.textContent = label;
+    b.onclick = onClick;
+    return b;
+  }
+
+  private toast(msg: string) {
+    const t = this.el("div", "toast");
+    t.textContent = msg;
+    (this.screenEl ?? this.ui).appendChild(t);
+    setTimeout(() => t.remove(), 1800);
+  }
+
+  private statBars(carId: string, denom = 1.7): HTMLElement {
+    const stats = State.effectiveStats(carId);
+    const rar = RARITY[State.carDef(carId).rarity];
+    const wrap = this.el("div");
+    for (const s of STAT_LABELS) {
+      const v = (stats as Record<StatKey, number>)[s.k] / denom;
+      const bar = this.el("div", "statbar");
+      bar.innerHTML = `<div class="lbl">${s.label}</div><div class="track"><div class="fill"></div></div>`;
+      const fill = bar.querySelector(".fill") as HTMLElement;
+      fill.style.width = `${Math.max(5, Math.min(100, v * 100))}%`;
+      fill.style.background = hex(rar.color);
+      wrap.appendChild(bar);
+    }
+    return wrap;
+  }
+
+  // ---- MENU -------------------------------------------------------------
+
+  showMenu() {
+    this.race = null;
+    this.hud.hide();
+    const s = this.el("div", "screen");
+
+    s.appendChild(this.el("div", "title", "PUMPRACE"));
+    s.appendChild(this.el("div", "subtitle", "ON-CHAIN ARCADE RACING &nbsp;•&nbsp; SEASON 1"));
+
+    // wallet hud
+    const whud = this.el("div", "wallet-hud panel");
+    whud.innerHTML = `<div><div class="bal">${fmtCurrency(State.currency)} $PUMP</div>
+      <div class="waddr">${State.walletConnected ? "Phantom  " + State.wallet : "Wallet not connected"}</div></div>`;
+    if (!State.walletConnected) {
+      const c = this.button("CONNECT", "pink sm", () => {
+        State.connectWallet();
+        this.toast("Phantom connected (simulated)");
+        this.showMenu();
+      });
+      whud.appendChild(c);
+    }
+    s.appendChild(whud);
+
+    // car card
+    const def = State.carDef(State.selectedCarId);
+    const rar = RARITY[def.rarity];
+    const card = this.el("div", "car-card panel");
+    this.preview.setCar(def.bodyColor, def.accentColor);
+    card.appendChild(this.preview.canvas);
+    const info = this.el("div", "car-info");
+    info.appendChild(this.el("div", "car-name", def.name));
+    const rr = this.el("div", "car-rar", rar.label.toUpperCase() + " · YOUR RACER");
+    rr.style.color = hex(rar.color);
+    info.appendChild(rr);
+    info.appendChild(this.statBars(def.id));
+    card.appendChild(info);
+    s.appendChild(card);
+
+    // track selector
+    const tsel = this.el("div", "track-sel");
+    const tname = this.el("div", "tname", TRACKS[this.trackIndex].name);
+    tsel.appendChild(this.button("‹", "dim sm", () => {
+      this.trackIndex = (this.trackIndex - 1 + TRACKS.length) % TRACKS.length;
+      tname.textContent = TRACKS[this.trackIndex].name;
+    }));
+    tsel.appendChild(tname);
+    tsel.appendChild(this.button("›", "dim sm", () => {
+      this.trackIndex = (this.trackIndex + 1) % TRACKS.length;
+      tname.textContent = TRACKS[this.trackIndex].name;
+    }));
+    s.appendChild(tsel);
+
+    // actions
+    const actions = this.el("div", "menu-actions");
+    actions.appendChild(this.button("PLAY", "green big", () => this.startRace()));
+    actions.appendChild(this.button("GARAGE", "", () => this.showGarage()));
+    actions.appendChild(this.button("LEADERBOARD", "gold", () => this.showLeaderboard()));
+    s.appendChild(actions);
+
+    s.appendChild(this.el("div", "footer-note",
+      "Simulated economy — in-game $PUMP only. No real crypto, no NFTs, no server. Runs 100% offline."));
+
+    this.setScreen(s);
+    this.preview.start();
+  }
+
+  // ---- GARAGE -----------------------------------------------------------
+
+  showGarage() {
+    this.hud.hide();
+    if (!State.owns(this.viewCarId)) this.viewCarId = State.selectedCarId;
+    const s = this.el("div", "screen");
+
+    const head = this.el("div");
+    head.style.cssText = "display:flex;align-items:center;justify-content:space-between;width:1120px;max-width:96vw;";
+    head.innerHTML = `<div><div class="rtitle">GARAGE</div><div class="rsub">COLLECT · UPGRADE · DOMINATE</div></div>`;
+    const bal = this.el("div");
+    bal.style.cssText = "color:var(--gold);font-size:26px;font-weight:800;";
+    bal.textContent = `${fmtCurrency(State.currency)} $PUMP`;
+    head.appendChild(bal);
+    s.appendChild(head);
+
+    const wrap = this.el("div", "garage-wrap");
+    const list = this.el("div", "car-list");
+    for (const c of CARS) {
+      const owned = State.owns(c.id);
+      const selected = State.selectedCarId === c.id;
+      const rar = RARITY[c.rarity];
+      const item = this.el("div", "car-item" + (this.viewCarId === c.id ? " viewing" : ""));
+      if (this.viewCarId === c.id) item.style.borderColor = hex(rar.color);
+      const chip = this.el("div", "chip2");
+      chip.style.background = hex(c.bodyColor);
+      item.appendChild(chip);
+      const txt = this.el("div");
+      txt.innerHTML = `<div class="nm" style="color:${owned ? "var(--text)" : "var(--dim)"}">${c.name}</div>
+        <div class="st" style="color:${hex(rar.color)}">${rar.label.toUpperCase()}</div>`;
+      item.appendChild(txt);
+      const price = this.el("div", "price");
+      price.textContent = selected ? "SELECTED" : owned ? "OWNED" : `${fmtCurrency(c.price)}`;
+      price.style.color = selected ? "var(--green)" : owned ? "var(--cyan)" : "var(--gold)";
+      item.appendChild(price);
+      item.onclick = () => {
+        this.viewCarId = c.id;
+        this.showGarage();
+      };
+      list.appendChild(item);
+    }
+    wrap.appendChild(list);
+    wrap.appendChild(this.garageDetail());
+    s.appendChild(wrap);
+
+    const back = this.el("div");
+    back.style.cssText = "margin-top:18px;";
+    back.appendChild(this.button("BACK TO MENU", "dim", () => this.showMenu()));
+    s.appendChild(back);
+
+    this.setScreen(s);
+    this.preview.start();
+  }
+
+  private garageDetail(): HTMLElement {
+    const def = State.carDef(this.viewCarId);
+    const owned = State.owns(def.id);
+    const selected = State.selectedCarId === def.id;
+    const rar = RARITY[def.rarity];
+    const d = this.el("div", "detail panel");
+    d.style.borderColor = hex(rar.color);
+
+    this.preview.setCar(def.bodyColor, def.accentColor);
+    d.appendChild(this.preview.canvas);
+
+    d.appendChild(this.el("div", "dname", def.name));
+    const dr = this.el("div", "drar", rar.label.toUpperCase() + " CLASS");
+    dr.style.color = hex(rar.color);
+    d.appendChild(dr);
+    d.appendChild(this.el("div", "dmeta", `NFT #${hashId(def.id)} · Season 1`));
+
+    const ownedCar = State.ownedCar(def.id);
+    const stats = State.effectiveStats(def.id);
+    for (const s of STAT_LABELS) {
+      const tier = ownedCar ? ownedCar.upgrades[s.k] : 0;
+      const row = this.el("div", "upg-row");
+      row.appendChild(this.el("div", "ulbl", s.label));
+      const pips = this.el("div", "pips");
+      for (let t = 0; t < UPGRADE.maxTier; t++) {
+        const pip = this.el("div", "pip");
+        if (t < tier) pip.style.background = hex(rar.color);
+        pips.appendChild(pip);
+      }
+      row.appendChild(pips);
+      const track = this.el("div", "upg-track");
+      const fill = this.el("div", "upg-fill");
+      fill.style.width = `${Math.min(100, ((stats as Record<StatKey, number>)[s.k] / 1.9) * 100)}%`;
+      fill.style.background = hex(rar.color);
+      track.appendChild(fill);
+      row.appendChild(track);
+
+      if (owned) {
+        const maxed = tier >= UPGRADE.maxTier;
+        const can = State.canUpgrade(def.id, s.k);
+        const price = State.upgradePrice(def.id, s.k);
+        const btn = this.button(maxed ? "MAX" : `+${fmtCurrency(price)}`, can && !maxed ? "green sm" : "dim sm", () => {
+          if (State.buyUpgrade(def.id, s.k)) {
+            this.toast(`${s.label} upgraded`);
+            this.showGarage();
+          }
+        });
+        btn.disabled = maxed || !can;
+        row.appendChild(btn);
+      }
+      d.appendChild(row);
+    }
+
+    const action = this.el("div", "detail-action");
+    if (!owned) {
+      const can = State.currency >= def.price;
+      const btn = this.button(`BUY — ${fmtCurrency(def.price)} $PUMP`, can ? "gold big" : "dim big", () => {
+        if (State.buyCar(def.id)) {
+          this.toast(`${def.name} acquired`);
+          this.showGarage();
+        }
+      });
+      btn.disabled = !can;
+      action.appendChild(btn);
+    } else if (!selected) {
+      action.appendChild(this.button("SELECT RACER", "big", () => {
+        State.selectCar(def.id);
+        this.showGarage();
+      }));
+    } else {
+      const act = this.el("div", "", "✓ ACTIVE RACER");
+      act.style.cssText = "color:var(--green);font-size:20px;font-weight:800;";
+      action.appendChild(act);
+    }
+    d.appendChild(action);
+    return d;
+  }
+
+  // ---- LEADERBOARD ------------------------------------------------------
+
+  showLeaderboard() {
+    this.hud.hide();
+    const s = this.el("div", "screen");
+    s.appendChild(this.el("div", "rtitle", "GLOBAL LEADERBOARD"));
+    s.appendChild(this.el("div", "rsub", "SEASON 1 · TOP DEGENS BY BEST LAP"));
+
+    const rng = makeRng(this.sessionSeed);
+    interface LRow { name: string; wallet: string; bestMs: number; wins: number; isPlayer: boolean; }
+    const rows: LRow[] = [];
+    for (let i = 0; i < 11; i++) {
+      rows.push({ name: randomRacerName(rng), wallet: randomWallet(rng), bestMs: 9000 + rng() * 9000, wins: Math.floor(rng() * 240), isPlayer: false });
+    }
+    rows.push({ name: "you", wallet: State.wallet, bestMs: State.bestLapMs ?? 0, wins: State.wins, isPlayer: true });
+    rows.sort((a, b) => (a.bestMs > 0 ? a.bestMs : Infinity) - (b.bestMs > 0 ? b.bestMs : Infinity));
+
+    const table = this.el("table", "grid") as HTMLTableElement;
+    table.innerHTML = `<thead><tr><th>RANK</th><th>RACER</th><th>WALLET</th><th>WINS</th><th>BEST LAP</th></tr></thead>`;
+    const tb = document.createElement("tbody");
+    rows.forEach((r, i) => {
+      const tr = document.createElement("tr");
+      if (r.isPlayer) tr.className = "you";
+      const rank = i + 1;
+      tr.innerHTML = `<td>#${rank}</td><td>${r.isPlayer ? r.name + "  (YOU)" : r.name}</td>
+        <td style="color:var(--dim)">${r.wallet}</td><td>${r.wins}</td>
+        <td style="color:var(--cyan)">${r.bestMs > 0 ? fmtTime(r.bestMs) : "--"}</td>`;
+      tb.appendChild(tr);
+    });
+    table.appendChild(tb);
+    s.appendChild(table);
+
+    const acts = this.el("div", "row-actions");
+    acts.appendChild(this.button("BACK", "dim", () => this.showMenu()));
+    s.appendChild(acts);
+    this.setScreen(s);
+  }
+
+  // ---- RESULTS ----------------------------------------------------------
+
+  showResults(rows: RaceResultRow[]) {
+    this.hud.hide();
+    const player = rows.find((r) => r.isPlayer);
+    const placeIdx = player ? player.place - 1 : rows.length - 1;
+    const beatRecord = player?.bestLapMs != null && (State.bestLapMs == null || player.bestLapMs < State.bestLapMs);
+    const placementReward = REWARDS.placement[placeIdx] ?? REWARDS.placement[REWARDS.placement.length - 1];
+    const earned = placementReward + REWARDS.finishBonus + (beatRecord ? REWARDS.lapRecordBonus : 0);
+    State.addCurrency(earned);
+    State.recordRace(placeIdx, player?.bestLapMs ?? null);
+
+    const win = placeIdx === 0;
+    const s = this.el("div", "screen");
+    const title = this.el("div", "rtitle", win ? "VICTORY" : `${ordinal(placeIdx + 1)} PLACE`);
+    title.style.color = win ? "var(--gold)" : "var(--text)";
+    s.appendChild(title);
+    s.appendChild(this.el("div", "rsub", win ? "YOU TOPPED THE CHART · BAGS SECURED" : "GRIND BACK UP THE LEADERBOARD"));
+
+    const table = this.el("table", "grid") as HTMLTableElement;
+    table.innerHTML = `<thead><tr><th>POS</th><th>RACER</th><th>WALLET</th><th>BEST LAP</th><th>TIME</th></tr></thead>`;
+    const tb = document.createElement("tbody");
+    for (const r of rows) {
+      const tr = document.createElement("tr");
+      if (r.isPlayer) tr.className = "you";
+      tr.innerHTML = `<td>${ordinal(r.place)}</td>
+        <td><span class="chip" style="background:${hex(r.bodyColor)}"></span> &nbsp;${r.isPlayer ? "YOU" : r.name}</td>
+        <td style="color:var(--dim)">${r.wallet}</td>
+        <td style="color:var(--cyan)">${r.bestLapMs ? fmtTime(r.bestLapMs) : "--"}</td>
+        <td style="color:${r.finished ? "var(--text)" : "var(--red)"}">${r.finished ? fmtTime(r.timeMs ?? 0) : "DNF"}</td>`;
+      tb.appendChild(tr);
+    }
+    table.appendChild(tb);
+    s.appendChild(table);
+
+    s.appendChild(this.el("div", "earn", `+ ${fmtCurrency(earned)} $PUMP`));
+    let sub = `Placement ${fmtCurrency(placementReward)}  •  Finish ${REWARDS.finishBonus}`;
+    if (beatRecord) sub += `  •  New lap record +${REWARDS.lapRecordBonus}`;
+    s.appendChild(this.el("div", "earn-sub", sub));
+    s.appendChild(this.el("div", "balance-line", `Balance: ${fmtCurrency(State.currency)} $PUMP`));
+
+    const acts = this.el("div", "row-actions");
+    acts.appendChild(this.button("RACE AGAIN", "green", () => this.startRace()));
+    acts.appendChild(this.button("GARAGE", "", () => this.showGarage()));
+    acts.appendChild(this.button("MAIN MENU", "dim", () => this.showMenu()));
+    s.appendChild(acts);
+    this.setScreen(s);
+  }
+
+  // ---- RACE -------------------------------------------------------------
+
+  startRace() {
+    if (this.screenEl) {
+      this.screenEl.remove();
+      this.screenEl = null;
+    }
+    this.preview.stop();
+    this.race = new RaceController(
+      this.world,
+      this.hud,
+      (rows) => this.showResults(rows),
+      () => this.showMenu(),
+    );
+    this.race.start(this.trackIndex);
+  }
+}
+
+function ordinal(n: number): string {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+function hashId(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) & 0xffff;
+  return h;
+}

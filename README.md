@@ -1,8 +1,9 @@
 # PumpRace
 
-A top-down arcade racer with a Solana/web3 **aesthetic** — you actually drive a
-car (steer, drift, boost) on a 2D track seen from above, race 3 believable bots,
-and collect + upgrade cars in a garage using in-game currency you earn.
+A **3D** top-down arcade racer with a Solana/web3 **aesthetic** — you actually
+drive a low-poly car (steer, drift, boost) on a 3D track viewed from an angled
+overhead camera, race 3 believable bots, and collect + upgrade cars in a garage
+using in-game currency you earn.
 
 > **Honest disclaimer:** the economy is 100% simulated. `$PUMP` is an in-game
 > currency only. There are **no real transactions, no NFTs, no server, no
@@ -40,12 +41,18 @@ npx vercel deploy dist --prod   # or drag dist/ into the Vercel dashboard
 
 ## How it's built
 
-- **Phaser 3 + Vite + TypeScript**, no external art — every car and track is
-  drawn procedurally at runtime (`src/game/textures.ts`), so there are no asset
+- **Three.js + Vite + TypeScript**, no external art — every car, track, texture
+  and particle is generated procedurally at runtime, so there are no asset
   licenses to worry about.
+- **Rendering** (`src/three/`): a `World` with ACES tone mapping, soft shadows
+  and fog; low-poly cars (`buildCarMesh`); a procedural road ribbon with glowing
+  neon curbs, checkered start line and pylons (`buildTrackMesh`); an angled
+  overhead follow camera; sprite particles for boost/drift; and a spinning
+  `CarPreview` used in the menu and garage.
 - **Driving** (`src/game/Car.ts`): velocity-vector arcade model with a separate
   facing angle for a light, controllable drift. Delta-time based, identical feel
-  at any FPS.
+  at any FPS. This simulation is renderer-agnostic (pure 2D on a plane, mapped to
+  the 3D ground) — the same code powered the earlier 2D build.
 - **Tracks** (`src/game/Track.ts`): smooth closed loops built from control points
   via Catmull-Rom. The centerline is the source of truth for on-road tests,
   checkpoints, laps, and the bot racing line.
@@ -54,6 +61,8 @@ npx vercel deploy dist --prod   # or drag dist/ into the Vercel dashboard
   and vary in skill so races feel human. Stuck cars respawn on the line.
 - **Economy / garage** (`src/state/GameState.ts`): currency, owned cars, and
   upgrade tiers. Persisted to `localStorage` so the collection survives reloads.
+- **UI** (`src/App.ts`, `src/ui/`): the menu, garage, leaderboard, results and
+  in-race HUD are HTML/CSS overlays on top of the WebGL canvas.
 
 ### Tuning
 
